@@ -25,6 +25,14 @@ if [ "$NGPU" -ge 2 ]; then
     --out runs/xlmr-base > logs/xlmr-base.log 2>&1 &
   CUDA_VISIBLE_DEVICES=1 python src/train.py --epochs "$EPOCHS" --grad-ckpt --ordinal --adv 1.0 \
     --out runs/xlmr-ord-adv > logs/xlmr-ord-adv.log 2>&1 &
+  # print progress every 5 minutes so an interactive notebook cell shows it
+  while [ -n "$(jobs -r)" ]; do
+    sleep 300
+    date
+    for f in logs/xlmr-base.log logs/xlmr-ord-adv.log; do
+      echo "  $f: $(grep -E '^step|Macro-F1|saved new best' "$f" | tail -n 1)"
+    done
+  done
   wait
 else
   python src/train.py --epochs "$EPOCHS" --grad-ckpt --out runs/xlmr-base > logs/xlmr-base.log 2>&1
