@@ -56,8 +56,8 @@ Confusions (rows = gold, cols = predicted HWT / LGT / HLT):
 | System | ar | de | en | fr | pt | zh | mean |
 |---|---|---|---|---|---|---|---|
 | TF-IDF | 0.357 | 0.551 | 0.561 | 0.720 | 0.272 | 0.305 | 0.461 |
-| XLM-R base | | | | | 0.890 | | |
-| Full model (ord + adv + supcon 0.1) | | | | | **0.906** | | |
+| XLM-R base | | | | | 0.890 | | **0.759** |
+| Full model (ord + adv + supcon 0.1) | | | | | **0.906** | | 0.580 |
 
 Ablation, Portuguese held out (single seed):
 
@@ -72,6 +72,10 @@ Ablation, Portuguese held out (single seed):
   ordinal + adversarial alone and +1.6 over the baseline on unseen Portuguese.
 - Ordinal + adversarial without it hurts transfer here; the baseline stays best on seen languages.
 - Multilingual encoders transfer far better than char n-grams (pt: 0.27 → 0.91).
+- **Chinese held out reverses the picture:** base 0.759 vs full 0.580 (seen languages 0.952 vs
+  0.935). The full model mislabels unseen-Chinese human text as refined (401 of 1,918).
+  Since ordinal + adversarial alone also hurt on pt, the next round tests the contrastive loss
+  without them on both pt and zh.
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or

@@ -55,6 +55,8 @@ case "$MODE" in
   ablate-pt)  # isolate the contrastive loss on the leave-pt-out setting
     run_pair lolo-ordadv-pt "--ordinal --adv 1.0 --exclude-langs pt" \
              lolo-full01-pt "--ordinal --adv 1.0 --supcon 0.1 --batch-size 9 --exclude-langs pt" ;;
+  pair)  # any two runs: pair NAME1 "ARGS1" NAME2 "ARGS2"
+    run_pair "$2" "$3" "$4" "$5" ;;
   *)
     echo "unknown mode $MODE"; exit 1 ;;
 esac
