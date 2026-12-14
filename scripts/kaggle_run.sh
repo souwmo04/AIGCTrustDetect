@@ -4,6 +4,7 @@
 #   bash scripts/kaggle_run.sh main         # XLM-R baseline vs ordinal+adversarial (round 1)
 #   bash scripts/kaggle_run.sh full         # full model vs group-contrastive only (ablation)
 #   bash scripts/kaggle_run.sh lolo pt      # leave pt out: baseline vs full model
+#   bash scripts/kaggle_run.sh ablate-pt    # leave pt out: ord+adv only vs full with supcon 0.1
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
 MODE=${1:-main}
@@ -47,6 +48,9 @@ case "$MODE" in
   lolo)
     L=${2:?usage: kaggle_run.sh lolo <lang>}
     run_pair "lolo-base-$L" "--exclude-langs $L" "lolo-full-$L" "$FULL --exclude-langs $L" ;;
+  ablate-pt)  # isolate the contrastive loss on the leave-pt-out setting
+    run_pair lolo-ordadv-pt "--ordinal --adv 1.0 --exclude-langs pt" \
+             lolo-full01-pt "--ordinal --adv 1.0 --supcon 0.1 --batch-size 9 --exclude-langs pt" ;;
   *)
     echo "unknown mode $MODE"; exit 1 ;;
 esac

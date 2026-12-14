@@ -62,7 +62,8 @@ Paper contributions:
 - [x] 6. Kaggle setup (T4 x2, fp16), both XLM-R runs launched
 - [x] 7. Group-contrastive loss + group batch sampler (`--supcon`)
 - [x] 8. Kaggle results: XLM-R base **0.942**, + ordinal + adversarial **0.943** (gross errors 17 → 7)
-- [ ] 8b. LOLO pt: XLM-R base vs full model (running on Kaggle)
+- [x] 8b. LOLO pt: XLM-R base **0.890** vs full model **0.897** zero-shot (seen: 0.948 vs 0.938)
+- [ ] 8c. Ablation on LOLO pt: ord+adv without supcon, and supcon weight 0.1
 - [ ] 9. Ablation runs on Kaggle: +supcon, full model; then XLM-R-large for accuracy
 - [ ] 10. LOLO for XLM-R base vs full model (3 hardest languages first: pt, zh, ar)
 - [ ] 11. Likelihood features + stacked ensemble

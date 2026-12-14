@@ -56,8 +56,12 @@ Confusions (rows = gold, cols = predicted HWT / LGT / HLT):
 | System | ar | de | en | fr | pt | zh | mean |
 |---|---|---|---|---|---|---|---|
 | TF-IDF | 0.357 | 0.551 | 0.561 | 0.720 | 0.272 | 0.305 | 0.461 |
-| XLM-R base | | | | | running | | |
-| Full model (ours) | | | | | running | | |
+| XLM-R base | | | | | 0.890 | | |
+| Full model (ord + adv + supcon 0.5) | | | | | **0.897** | | |
+
+Leave-pt-out detail: seen-language dev Macro-F1 is 0.948 (base) vs 0.938 (full); the full model
+trades ~1 point on seen languages for +0.7 on the unseen one (single seed, so not yet conclusive).
+Multilingual encoders transfer far better than char n-grams (pt: 0.27 → 0.89).
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or
