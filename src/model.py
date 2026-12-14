@@ -34,8 +34,17 @@ class GradReverse(torch.autograd.Function):
 
 
 def supcon_loss(z, labels, temperature=0.1):
-    """Supervised contrastive loss (Khosla et al., 2020) on L2-normalised projections."""
-    z = F.normalize(z.float(), dim=-1)
+    """Supervised contrastive loss (Khosla et al., 2020) on L2-normalised projections.
+
+    Computed in fp32 with autocast off: under fp16 autocast the similarity matrix would be
+    half precision and the -1e9 mask would overflow.
+    """
+    with torch.autocast(device_type=z.device.type, enabled=False):
+        return _supcon_fp32(z.float(), labels, temperature)
+
+
+def _supcon_fp32(z, labels, temperature):
+    z = F.normalize(z, dim=-1)
     sim = z @ z.t() / temperature
     n = z.size(0)
     self_mask = torch.eye(n, dtype=torch.bool, device=z.device)
