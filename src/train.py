@@ -27,7 +27,7 @@ from torch.utils.data import DataLoader
 from transformers import AutoTokenizer, get_linear_schedule_with_warmup
 
 from data import read_jsonl
-from metrics import report
+from metrics import macro_f1, report
 from model import ProcessDetector
 
 
@@ -190,7 +190,16 @@ def main():
 
     def evaluate(tag):
         probs = predict_proba(model, dev, tok, args.max_len, args.batch_size * 2, device, args.ord_mix)
-        text, scores = report([r["label"] for r in dev], probs.argmax(-1), [r["lang"] for r in dev])
+        pred = probs.argmax(-1)
+        text, scores = report([r["label"] for r in dev], pred, [r["lang"] for r in dev])
+        # checkpoint selection uses seen languages only, so held-out scores stay zero-shot
+        seen = [i for i, r in enumerate(dev) if r["lang"] not in excl]
+        scores["select_f1"] = macro_f1([dev[i]["label"] for i in seen], pred[seen])
+        if excl:
+            held = [i for i, r in enumerate(dev) if r["lang"] in excl]
+            scores["heldout_f1"] = macro_f1([dev[i]["label"] for i in held], pred[held])
+            text += f"\nSeen-language Macro-F1 (selection): {scores['select_f1']:.4f}" \
+                    f"\nHeld-out {sorted(excl)} Macro-F1 (zero-shot): {scores['heldout_f1']:.4f}"
         print(f"\n== eval @ {tag} ==\n{text}\n", flush=True)
         model.train()
         return scores, probs
@@ -225,8 +234,8 @@ def main():
                       f"(eta {el / step * (total_steps - step) / 60:.0f}m)", flush=True)
             if step % args.eval_every == 0 or step >= total_steps:
                 scores, probs = evaluate(f"step {step}")
-                if scores["macro_f1"] > best:
-                    best = scores["macro_f1"]
+                if scores["select_f1"] > best:
+                    best = scores["select_f1"]
                     model.save(out / "best", tok)
                     np.save(out / "dev_probs.npy", probs)
                     (out / "dev_scores.json").write_text(json.dumps(scores, indent=2))
@@ -234,7 +243,7 @@ def main():
             if step >= total_steps:
                 done = True
                 break
-    print(f"done. best dev Macro-F1 = {best:.4f}")
+    print(f"done. best dev Macro-F1 (seen languages) = {best:.4f}")
 
 
 if __name__ == "__main__":

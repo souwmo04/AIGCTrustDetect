@@ -32,7 +32,7 @@ run_pair() {
   wait
   for n in "$1" "$3"; do
     echo "#### $n"
-    grep -B14 'saved new best' "logs/$n.log" | tail -n 15
+    grep -B16 'saved new best' "logs/$n.log" | tail -n 17
   done
 }
 
