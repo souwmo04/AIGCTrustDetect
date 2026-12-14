@@ -85,6 +85,20 @@ Ablation, Portuguese held out (single seed):
   full 401 of 1,918 HWT). The contrastive loss helps a closely related language (pt, from
   fr/de/en) but not a distant script. Ordinal + adversarial heads hurt in both settings.
 
+- **Arabic held out agrees with Chinese:** base **0.924** vs supcon-only 0.875 (seen 0.944 vs 0.941).
+
+Summary of zero-shot transfer (seed 42):
+
+| Held-out language | XLM-R base | + supcon 0.1 only | Δ |
+|---|---|---|---|
+| pt (Latin, related to fr/de/en) | 0.890 | **0.914** | +2.4 |
+| zh (distant script) | **0.759** | 0.606 | −15.3 |
+| ar (distant script) | **0.924** | 0.875 | −4.9 |
+| mean | **0.858** | 0.798 | −6.0 |
+
+For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
+training (the zh/ar case), so these results bear directly on the hidden test languages.
+
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or
 cross-example comparison. Log every LLM API call if one is used for prediction.
