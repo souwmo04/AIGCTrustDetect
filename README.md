@@ -18,10 +18,12 @@ bash scripts/download_data.sh           # downloads train.json and builds data/s
 python src/baseline_tfidf.py            # CPU baseline (~6 min)
 python src/lolo.py                      # leave-one-language-out with TF-IDF (CPU)
 python src/train.py --out runs/xlmr-base --grad-ckpt                         # baseline
-python src/train.py --ordinal --adv 1.0 --out runs/xlmr-ord-adv --grad-ckpt  # our method
+python src/train.py --ordinal --adv 1.0 --supcon 0.5 --batch-size 9 --out runs/full --grad-ckpt  # full model
+bash scripts/kaggle_run.sh lolo pt      # on Kaggle: baseline vs full model with pt held out
 python src/predict.py --model runs/xlmr-ord-adv/best --test data/testp1.json --out submissions/p1/prediction.json
 ```
-Useful `train.py` options: `--ordinal` (ordinal loss over HWT < HLT < LGT), `--adv W`
+Useful `train.py` options: `--ordinal` (ordinal loss over HWT < HLT < LGT), `--supcon W`
+(group-contrastive loss; batches become whole groups), `--adv W`
 (language-adversarial strength), `--exclude-langs zh` (simulate an unseen language),
 `--limit N` (debug), `--max-len`, `--batch-size`, `--grad-accum`, `--grad-ckpt` (8 GB GPU).
 
@@ -32,11 +34,30 @@ Useful `train.py` options: `--ordinal` (ordinal loss over HWT < HLT < LGT), `--a
 - `src/baseline_tfidf.py`, `src/lolo.py`: CPU baseline and leave-one-language-out evaluation
 - `src/metrics.py`: Macro-F1, per-language scores, confusion matrix
 
-## Results (dev split, 5,754 texts)
-| System | Macro-F1 | HWT | LGT | HLT |
-|---|---|---|---|---|
-| char 1–4-gram TF-IDF + LogReg | 0.930 | 0.923 | 0.970 | 0.898 |
-| XLM-R-base, 2k-text debug run (not a real result) | 0.509 | | | |
+## Results (dev split, 5,754 texts; Kaggle T4, 2 epochs)
+| System | Macro-F1 | ar | de | en | fr | pt | zh |
+|---|---|---|---|---|---|---|---|
+| char 1–4-gram TF-IDF + LogReg | 0.930 | 0.940 | 0.925 | 0.928 | 0.928 | 0.924 | 0.938 |
+| XLM-R-base (cross-entropy) | 0.942 | 0.945 | 0.926 | 0.967 | 0.937 | 0.941 | 0.935 |
+| XLM-R-base + ordinal + lang-adversarial | **0.943** | 0.949 | 0.922 | 0.958 | 0.935 | 0.940 | 0.952 |
+
+Confusions (rows = gold, cols = predicted HWT / LGT / HLT):
+
+| Model | HWT row | LGT row | HLT row |
+|---|---|---|---|
+| TF-IDF | 1793 / 12 / 113 | 3 / 1876 / 39 | 171 / 62 / 1685 |
+| XLM-R base | 1675 / 17 / 226 | 0 / 1918 / 0 | 35 / 54 / 1829 |
+| + ordinal + adversarial | 1675 / 7 / 236 | 0 / 1915 / 3 | 41 / 42 / 1835 |
+
+- The ordinal loss cuts gross human→generated errors (17 → 7) and refined→generated errors (54 → 42).
+- Encoders over-predict "refined" for human text; TF-IDF errs the other way, so they are complementary.
+
+### Leave-one-language-out (train on 5 languages, test on the 6th, zero-shot)
+| System | ar | de | en | fr | pt | zh | mean |
+|---|---|---|---|---|---|---|---|
+| TF-IDF | 0.357 | 0.551 | 0.561 | 0.720 | 0.272 | 0.305 | 0.461 |
+| XLM-R base | | | | | running | | |
+| Full model (ours) | | | | | running | | |
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or

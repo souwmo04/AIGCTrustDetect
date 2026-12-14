@@ -47,7 +47,7 @@ Paper contributions:
 ## Experiments (tables for the paper)
 | Table | Content | Status |
 |---|---|---|
-| T1 main dev results | TF-IDF, XLM-R, + each component, full model, ensemble | TF-IDF done; XLM-R base + ord/adv running |
+| T1 main dev results | TF-IDF, XLM-R, + each component, full model, ensemble | TF-IDF 0.930, XLM-R 0.942, +ord+adv 0.943 |
 | T2 ablation | full model minus one component at a time | to do |
 | T3 LOLO | TF-IDF vs XLM-R vs ours, 6 held-out languages | TF-IDF done (0.461) |
 | T4 official | Phase 1 / Phase 2 scores, rank | Dec 18–25 |
@@ -60,8 +60,9 @@ Paper contributions:
 - [x] 4. Ordinal + language-adversarial heads (`--ordinal --adv`)
 - [x] 5. LOLO scripts; TF-IDF LOLO = **0.461** mean
 - [x] 6. Kaggle setup (T4 x2, fp16), both XLM-R runs launched
-- [ ] 7. Group-contrastive loss + group batch sampler (`--supcon`)
-- [ ] 8. Read Kaggle results: XLM-R base vs ord+adv on dev
+- [x] 7. Group-contrastive loss + group batch sampler (`--supcon`)
+- [x] 8. Kaggle results: XLM-R base **0.942**, + ordinal + adversarial **0.943** (gross errors 17 → 7)
+- [ ] 8b. LOLO pt: XLM-R base vs full model (running on Kaggle)
 - [ ] 9. Ablation runs on Kaggle: +supcon, full model; then XLM-R-large for accuracy
 - [ ] 10. LOLO for XLM-R base vs full model (3 hardest languages first: pt, zh, ar)
 - [ ] 11. Likelihood features + stacked ensemble
