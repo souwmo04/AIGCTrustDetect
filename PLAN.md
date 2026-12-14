@@ -40,8 +40,8 @@ transfers across languages, (c) an error analysis of HWT vs HLT (how much editin
 - [x] 1. Data split by group, language-stratified; language guesser (train file has no `lang`)
 - [x] 2. TF-IDF baseline: **0.930** Macro-F1 on dev
 - [x] 3. XLM-R fine-tuning + prediction pipeline (tested end to end)
-- [ ] 4. Ordinal loss + language-adversarial head in `train.py`
-- [ ] 5. LOLO experiment script (TF-IDF first, since it is fast on CPU)
+- [x] 4. Ordinal loss + language-adversarial head (`src/model.py`, flags `--ordinal --adv`)
+- [x] 5. LOLO experiment scripts (`src/lolo.py` for TF-IDF, `scripts/run_lolo_encoder.sh`)
 - [ ] 6. Full XLM-R baseline run (needs the GPU free; ~8 GB card)
 - [ ] 7. XLM-R + ordinal, + adversarial, + both: ablation table on dev and LOLO
 - [ ] 8. Likelihood features (small multilingual LM) and ensemble

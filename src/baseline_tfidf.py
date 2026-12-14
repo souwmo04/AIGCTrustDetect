@@ -1,6 +1,5 @@
 """Fast CPU baseline: character n-gram TF-IDF + logistic regression.
 
-Gives a quick reference number for the paper's results table.
     python src/baseline_tfidf.py --splits data/splits
 """
 import argparse
@@ -13,6 +12,20 @@ from data import read_jsonl
 from metrics import report
 
 
+def fit_tfidf(train, max_features=300_000, max_chars=3000):
+    vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 4), sublinear_tf=True,
+                          max_features=max_features, min_df=3)
+    X = vec.fit_transform([r["text"][:max_chars] for r in train])
+    clf = LogisticRegression(max_iter=2000, C=4.0)
+    clf.fit(X, [r["label"] for r in train])
+    return vec, clf
+
+
+def predict_tfidf(model, rows, max_chars=3000):
+    vec, clf = model
+    return clf.predict_proba(vec.transform([r["text"][:max_chars] for r in rows]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--splits", default="data/splits")
@@ -22,16 +35,9 @@ def main():
 
     train = read_jsonl(f"{args.splits}/train.jsonl")
     dev = read_jsonl(f"{args.splits}/dev.jsonl")
-    clip = lambda rows: [r["text"][: args.max_chars] for r in rows]
-
     t0 = time.time()
-    vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 4), sublinear_tf=True,
-                          max_features=args.max_features, min_df=3)
-    Xtr = vec.fit_transform(clip(train))
-    Xdv = vec.transform(clip(dev))
-    clf = LogisticRegression(max_iter=2000, C=4.0)
-    clf.fit(Xtr, [r["label"] for r in train])
-    pred = clf.predict(Xdv)
+    model = fit_tfidf(train, args.max_features, args.max_chars)
+    pred = predict_tfidf(model, dev, args.max_chars).argmax(-1)
     text, _ = report([r["label"] for r in dev], pred, [r["lang"] for r in dev])
     print(text)
     print(f"({time.time() - t0:.0f}s)")

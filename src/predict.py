@@ -9,9 +9,10 @@ from collections import Counter
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoTokenizer
 
 from data import load_json
+from model import ProcessDetector
 from train import predict_proba
 
 
@@ -22,13 +23,18 @@ def main():
     ap.add_argument("--out", default="prediction.json")
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--ord-mix", type=float, default=0.5)
+    ap.add_argument("--save-probs", default="", help="optional .npy path, for ensembling")
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForSequenceClassification.from_pretrained(args.model).to(device)
+    tok = AutoTokenizer.from_pretrained(f"{args.model}/encoder")
+    model = ProcessDetector.load(args.model).to(device)
     rows = load_json(args.test)
-    probs = predict_proba(model, rows, tok, args.max_len, args.batch_size, device)
+    probs = predict_proba(model, rows, tok, args.max_len, args.batch_size, device, args.ord_mix)
+    if args.save_probs:
+        import numpy as np
+        np.save(args.save_probs, probs)
     preds = [{"id": r["id"], "label": int(p)} for r, p in zip(rows, probs.argmax(-1))]
 
     assert len(preds) == len({p["id"] for p in preds}) == len(rows), "ids must be unique and complete"

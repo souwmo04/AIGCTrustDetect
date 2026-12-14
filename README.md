@@ -10,15 +10,27 @@ Task page: https://nlp2ct.github.io/COLING-2027-Workshop-AIGCTrustDetect/shared-
 - Generated texts often open with an invented headline; refined texts keep the human opening and reword it.
 - Main difficulty: HWT vs HLT confusion.
 
+See [PLAN.md](PLAN.md) for the method, timeline and step list.
+
 ## Steps
 ```
-python src/data.py                      # group-level, language-stratified 90/10 split -> data/splits/
+bash scripts/download_data.sh           # downloads train.json and builds data/splits/
 python src/baseline_tfidf.py            # CPU baseline (~6 min)
-python src/train.py --model FacebookAI/xlm-roberta-base --out runs/xlmr-base --grad-ckpt
-python src/predict.py --model runs/xlmr-base/best --test data/testp1.json --out submissions/p1/prediction.json
+python src/lolo.py                      # leave-one-language-out with TF-IDF (CPU)
+python src/train.py --out runs/xlmr-base --grad-ckpt                         # baseline
+python src/train.py --ordinal --adv 1.0 --out runs/xlmr-ord-adv --grad-ckpt  # our method
+python src/predict.py --model runs/xlmr-ord-adv/best --test data/testp1.json --out submissions/p1/prediction.json
 ```
-Useful `train.py` options: `--exclude-langs zh` (simulate an unseen language), `--limit N` (debug),
-`--max-len`, `--batch-size`, `--grad-accum`, `--grad-ckpt` (needed on an 8 GB GPU).
+Useful `train.py` options: `--ordinal` (ordinal loss over HWT < HLT < LGT), `--adv W`
+(language-adversarial strength), `--exclude-langs zh` (simulate an unseen language),
+`--limit N` (debug), `--max-len`, `--batch-size`, `--grad-accum`, `--grad-ckpt` (8 GB GPU).
+
+## Code
+- `src/data.py`: loading, language guessing, group-level split
+- `src/model.py`: ProcessDetector (encoder + 3-way head + ordinal head + gradient-reversal language head)
+- `src/train.py`, `src/predict.py`: training and `prediction.json` writer
+- `src/baseline_tfidf.py`, `src/lolo.py`: CPU baseline and leave-one-language-out evaluation
+- `src/metrics.py`: Macro-F1, per-language scores, confusion matrix
 
 ## Results (dev split, 5,754 texts)
 | System | Macro-F1 | HWT | LGT | HLT |
