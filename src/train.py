@@ -33,7 +33,8 @@ def amp_dtype():
     """bf16 on Ampere+ GPUs; fp16 (with loss scaling) on T4/P100 such as Kaggle's."""
     if os.environ.get("AMP_DTYPE") == "fp16":  # force fp16, e.g. to test the T4 path
         return torch.float16
-    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+    # native bf16 needs compute capability >= 8.0 (Ampere); T4 (7.5) only emulates it
+    if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8:
         return torch.bfloat16
     return torch.float16
 
