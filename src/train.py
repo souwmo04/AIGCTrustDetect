@@ -13,6 +13,7 @@ Examples:
 import argparse
 import json
 import math
+import os
 import random
 import time
 from collections import Counter
@@ -26,6 +27,15 @@ from transformers import AutoTokenizer, get_linear_schedule_with_warmup
 from data import read_jsonl
 from metrics import report
 from model import ProcessDetector
+
+
+def amp_dtype():
+    """bf16 on Ampere+ GPUs; fp16 (with loss scaling) on T4/P100 such as Kaggle's."""
+    if os.environ.get("AMP_DTYPE") == "fp16":  # force fp16, e.g. to test the T4 path
+        return torch.float16
+    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
 
 
 def set_seed(seed):
@@ -58,7 +68,7 @@ def predict_proba(model, rows, tok, max_len, batch_size, device, ord_mix=0.5):
     out = []
     for enc in loader:
         enc = {k: v.to(device) for k, v in enc.items()}
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+        with torch.autocast("cuda", dtype=amp_dtype(), enabled=device == "cuda"):
             res = model(**enc)
         out.append(model.probs(res, ord_mix).cpu().numpy())
     probs = np.concatenate(out)
@@ -145,6 +155,9 @@ def main():
         model.train()
         return scores, probs
 
+    # loss scaling is only needed for fp16; it is a no-op when disabled
+    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda" and amp_dtype() == torch.float16)
+    print(f"mixed precision: {amp_dtype() if device == 'cuda' else 'off (cpu)'}")
     best, step, t0 = -1.0, 0, time.time()
     model.train()
     done = False
@@ -152,13 +165,15 @@ def main():
         for i, enc in enumerate(loader):
             enc = {k: v.to(device) for k, v in enc.items()}
             lam = dann_lambda(step / max(total_steps, 1), args.adv)
-            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+            with torch.autocast("cuda", dtype=amp_dtype(), enabled=device == "cuda"):
                 res = model(**enc, ord_weight=args.ord_weight, adv_lambda=lam)
-            (res["loss"] / args.grad_accum).backward()
+            scaler.scale(res["loss"] / args.grad_accum).backward()
             if (i + 1) % args.grad_accum:
                 continue
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             opt.zero_grad(set_to_none=True)
             step += 1
