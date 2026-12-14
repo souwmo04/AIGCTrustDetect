@@ -24,10 +24,11 @@ def main():
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--ord-mix", type=float, default=0.5)
+    ap.add_argument("--device", default="auto", help="auto, cuda or cpu")
     ap.add_argument("--save-probs", default="", help="optional .npy path, for ensembling")
     args = ap.parse_args()
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
     tok = AutoTokenizer.from_pretrained(f"{args.model}/encoder")
     model = ProcessDetector.load(args.model).to(device)
     rows = load_json(args.test)

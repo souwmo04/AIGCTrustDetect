@@ -4,6 +4,10 @@
 - ordinal head (optional): cumulative logits over LLM involvement HWT < HLT < LGT
 - language head (optional): predicts the language through a gradient-reversal layer,
   pushing the encoder to drop language cues (language-adversarial training)
+- projection head (optional): group-contrastive loss. Batches hold whole training groups
+  (one HWT, LGT, HLT per source text). Same-label texts from other groups are positives;
+  same-group texts with other labels share the content but not the process, so they are
+  hard negatives. This pushes the encoder towards process cues instead of content cues.
 """
 import json
 from pathlib import Path
@@ -29,8 +33,24 @@ class GradReverse(torch.autograd.Function):
         return -ctx.lam * grad, None
 
 
+def supcon_loss(z, labels, temperature=0.1):
+    """Supervised contrastive loss (Khosla et al., 2020) on L2-normalised projections."""
+    z = F.normalize(z.float(), dim=-1)
+    sim = z @ z.t() / temperature
+    n = z.size(0)
+    self_mask = torch.eye(n, dtype=torch.bool, device=z.device)
+    sim = sim.masked_fill(self_mask, -1e9)
+    pos = (labels[:, None] == labels[None, :]) & ~self_mask
+    log_prob = sim - torch.logsumexp(sim, dim=1, keepdim=True)
+    has_pos = pos.any(1)
+    if not has_pos.any():
+        return z.new_zeros(())
+    mean_log_prob_pos = (log_prob * pos).sum(1)[has_pos] / pos.sum(1)[has_pos]
+    return -mean_log_prob_pos.mean()
+
+
 class ProcessDetector(nn.Module):
-    def __init__(self, encoder_name, n_langs=0, use_ordinal=False, dropout=0.1):
+    def __init__(self, encoder_name, n_langs=0, use_ordinal=False, use_supcon=False, dropout=0.1):
         super().__init__()
         self.encoder = AutoModel.from_pretrained(encoder_name)
         h = self.encoder.config.hidden_size
@@ -44,7 +64,11 @@ class ProcessDetector(nn.Module):
         self.n_langs = n_langs
         if n_langs:
             self.lang_head = nn.Sequential(nn.Linear(h, h // 2), nn.GELU(), nn.Linear(h // 2, n_langs))
-        self.meta = {"encoder_name": encoder_name, "n_langs": n_langs, "use_ordinal": use_ordinal}
+        self.use_supcon = use_supcon
+        if use_supcon:
+            self.proj = nn.Sequential(nn.Linear(h, h), nn.GELU(), nn.Linear(h, 128))
+        self.meta = {"encoder_name": encoder_name, "n_langs": n_langs, "use_ordinal": use_ordinal,
+                     "use_supcon": use_supcon}
 
     def pool(self, input_ids, attention_mask):
         hidden = self.encoder(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
@@ -52,7 +76,7 @@ class ProcessDetector(nn.Module):
         return (hidden * m).sum(1) / m.sum(1).clamp(min=1.0)
 
     def forward(self, input_ids, attention_mask, labels=None, lang_ids=None,
-                ord_weight=0.5, adv_lambda=0.0):
+                ord_weight=0.5, adv_lambda=0.0, supcon_weight=0.0, supcon_temp=0.1):
         z = self.drop(self.pool(input_ids, attention_mask))
         logits = self.cls_head(z)
         out = {"logits": logits}
@@ -74,6 +98,10 @@ class ProcessDetector(nn.Module):
                 l_adv = F.cross_entropy(lang_logits, lang_ids)
                 loss = loss + l_adv
                 parts["adv"] = l_adv.item()
+            if self.use_supcon and supcon_weight > 0:
+                l_sc = supcon_loss(self.proj(z), labels, supcon_temp)
+                loss = loss + supcon_weight * l_sc
+                parts["supcon"] = l_sc.item()
             out["loss"] = loss
             out["parts"] = parts
         return out
@@ -105,7 +133,8 @@ class ProcessDetector(nn.Module):
     def load(cls, path):
         path = Path(path)
         meta = json.loads((path / "meta.json").read_text())
-        model = cls(str(path / "encoder"), meta["n_langs"], meta["use_ordinal"])
+        model = cls(str(path / "encoder"), meta["n_langs"], meta["use_ordinal"],
+                    meta.get("use_supcon", False))
         model.load_state_dict(torch.load(path / "heads.pt", map_location="cpu"), strict=False)
         model.meta["encoder_name"] = meta["encoder_name"]
         return model

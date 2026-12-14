@@ -5,6 +5,8 @@ Examples:
     python src/train.py --model FacebookAI/xlm-roberta-base --out runs/xlmr-base --grad-ckpt
     # + ordinal loss, + language-adversarial training (our method)
     python src/train.py --ordinal --adv 1.0 --out runs/xlmr-ord-adv --grad-ckpt
+    # full model: + group-contrastive loss (batch of 9 = 3 whole groups)
+    python src/train.py --ordinal --adv 1.0 --supcon 0.5 --batch-size 9 --out runs/full --grad-ckpt
     # leave one language out of training (simulates unseen es/ru)
     python src/train.py --exclude-langs zh --out runs/lolo-zh --grad-ckpt
     # quick sanity check
@@ -78,6 +80,27 @@ def predict_proba(model, rows, tok, max_len, batch_size, device, ord_mix=0.5):
     return restored
 
 
+class GroupBatchSampler:
+    """Yields batches made of whole training groups (HWT, LGT, HLT of one source text)."""
+
+    def __init__(self, rows, groups_per_batch, seed=42):
+        self.by_group = {}
+        for i, r in enumerate(rows):
+            self.by_group.setdefault(r["group_id"], []).append(i)
+        self.gids = sorted(self.by_group)
+        self.gpb = groups_per_batch
+        self.rng = random.Random(seed)
+
+    def __iter__(self):
+        gids = self.gids[:]
+        self.rng.shuffle(gids)
+        for k in range(0, len(gids), self.gpb):
+            yield [i for g in gids[k:k + self.gpb] for i in self.by_group[g]]
+
+    def __len__(self):
+        return math.ceil(len(self.gids) / self.gpb)
+
+
 def dann_lambda(progress, weight):
     """Standard DANN schedule: ramps the reversal strength from 0 to `weight`."""
     return weight * (2.0 / (1.0 + math.exp(-10 * progress)) - 1.0)
@@ -100,16 +123,20 @@ def main():
     ap.add_argument("--ord-weight", type=float, default=0.5)
     ap.add_argument("--ord-mix", type=float, default=0.5, help="weight of ordinal probs at prediction")
     ap.add_argument("--adv", type=float, default=0.0, help="language-adversarial strength (0 = off)")
+    ap.add_argument("--supcon", type=float, default=0.0,
+                    help="group-contrastive loss weight (0 = off); batches become whole groups")
+    ap.add_argument("--supcon-temp", type=float, default=0.1)
     ap.add_argument("--limit", type=int, default=0, help="use only N training texts (debug)")
     ap.add_argument("--exclude-langs", default="", help="comma list, held out from training")
     ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing (8 GB GPUs)")
     ap.add_argument("--max-steps", type=int, default=0, help="stop after N steps (benchmark)")
     ap.add_argument("--log-every", type=int, default=50)
+    ap.add_argument("--device", default="auto", help="auto, cuda or cpu")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
     set_seed(args.seed)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "args.json").write_text(json.dumps(vars(args), indent=2))
@@ -120,7 +147,15 @@ def main():
     train = [r for r in train if r["lang"] not in excl]
     random.shuffle(train)
     if args.limit:
-        train = train[: args.limit]
+        # keep whole groups so the group-contrastive loss always has pairs
+        keep = []
+        for r in train:
+            if r["group_id"] not in keep:
+                keep.append(r["group_id"])
+            if len(keep) * 3 >= args.limit:
+                break
+        keep = set(keep)
+        train = [r for r in train if r["group_id"] in keep]
         dev = dev[: max(600, args.limit // 5)]
     # language ids for the adversary: frequent training languages, rest -> "other" (id 0)
     freq = Counter(r["lang"] for r in train)
@@ -129,17 +164,21 @@ def main():
         if n >= max(5, 0.01 * len(train)):
             lang2id[l] = len(lang2id)
     print(f"train={len(train)} dev={len(dev)} device={device} excluded={sorted(excl) or '-'} "
-          f"ordinal={args.ordinal} adv={args.adv} langs={list(lang2id)}")
+          f"ordinal={args.ordinal} adv={args.adv} supcon={args.supcon} langs={list(lang2id)}")
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = ProcessDetector(args.model, n_langs=len(lang2id) if args.adv > 0 else 0,
-                            use_ordinal=args.ordinal).to(device)
+                            use_ordinal=args.ordinal, use_supcon=args.supcon > 0).to(device)
     model.meta["lang2id"] = lang2id
     if args.grad_ckpt:
         model.encoder.gradient_checkpointing_enable()
 
-    loader = DataLoader(train, batch_size=args.batch_size, shuffle=True,
-                        collate_fn=make_collate(tok, args.max_len, lang2id))
+    collate = make_collate(tok, args.max_len, lang2id)
+    if args.supcon > 0:  # whole groups per batch: batch_size // 3 groups (3 texts each)
+        sampler = GroupBatchSampler(train, max(1, args.batch_size // 3), args.seed)
+        loader = DataLoader(train, batch_sampler=sampler, collate_fn=collate)
+    else:
+        loader = DataLoader(train, batch_size=args.batch_size, shuffle=True, collate_fn=collate)
     total_steps = math.ceil(len(loader) * args.epochs / args.grad_accum)
     if args.max_steps:
         total_steps = min(total_steps, args.max_steps)
@@ -167,7 +206,8 @@ def main():
             enc = {k: v.to(device) for k, v in enc.items()}
             lam = dann_lambda(step / max(total_steps, 1), args.adv)
             with torch.autocast("cuda", dtype=amp_dtype(), enabled=device == "cuda"):
-                res = model(**enc, ord_weight=args.ord_weight, adv_lambda=lam)
+                res = model(**enc, ord_weight=args.ord_weight, adv_lambda=lam,
+                            supcon_weight=args.supcon, supcon_temp=args.supcon_temp)
             scaler.scale(res["loss"] / args.grad_accum).backward()
             if (i + 1) % args.grad_accum:
                 continue

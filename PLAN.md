@@ -11,53 +11,76 @@
 
 All shared-task dates are tentative; check the task page.
 
-## The problem we target
-The training data covers only **ar, de, en, fr, pt, zh**, but the task lists 8 languages.
-**Spanish and Russian have no training data**, so the test set likely checks them zero-shot.
-Most errors are **human-written vs LLM-refined** (HWT vs HLT); LLM-generated text is easy (F1 ≈ 0.97).
+## What the data tells us (our findings so far)
+1. **Two of eight languages are unseen.** Training covers ar, de, en, fr, pt, zh only;
+   Spanish and Russian have no training data, so the test set checks them zero-shot.
+2. **Surface models do not transfer.** Char TF-IDF: 0.930 Macro-F1 in-language, but
+   **0.461 mean** when the test language is left out of training (pt 0.27, zh 0.31: near chance).
+3. **The hard pair is HWT vs HLT.** LGT is easy (F1 0.97); most errors are human vs refined.
+4. **Each training group shares one source text.** HWT and HLT in a group have the same content and
+   differ only in the writing process. A model can therefore win on content/topic cues in training
+   without learning the process. We can exploit this structure as a controlled experiment.
 
-## Novelty: "Detect the process, not the language"
-Working title: *Process, Not Language: Ordinal and Language-Invariant Learning for
-Multilingual Detection of LLM-Generated and LLM-Refined Text*
+## Method: PROCESS-detector (our own pipeline)
+Working title: *Process, Not Content, Not Language: Disentangled Learning for Multilingual
+Detection of LLM-Generated and LLM-Refined Text*
 
-1. **Ordinal formulation of writing process.** The three labels are not unordered:
-   HWT → HLT → LGT is increasing LLM involvement. Add an ordinal loss (CORAL-style cumulative
-   logits) next to cross-entropy. Hypothesis: fewer gross HWT↔LGT errors and a better-calibrated
-   HWT/HLT boundary.
-2. **Language-adversarial training.** A language classifier on the encoder output, trained through
-   a gradient-reversal layer, pushes the representation to drop language-specific cues and keep
-   process cues. Hypothesis: better transfer to unseen languages (es, ru).
-3. **Leave-one-language-out (LOLO) protocol.** Train on 5 languages, test on the 6th, for each
-   language. This simulates the es/ru situation with labels we have, and is the main analysis table.
-4. **Ensemble with complementary signals.** Character n-gram TF-IDF (surface/formatting cues) +
-   fine-tuned encoder (semantics) + likelihood features from a small LM (Binoculars-style).
-   Measure which signal transfers across languages.
+Idea: the label is a property of the **writing process**, so the representation should keep process
+information and drop two confounds: **content** (topic of the source text) and **language**.
+One mechanism per confound, plus structure on the label itself:
 
-Contributions for the paper: (a) the ordinal + adversarial model, (b) the LOLO analysis of what
-transfers across languages, (c) an error analysis of HWT vs HLT (how much editing is detectable).
+| Component | Removes / adds | How |
+|---|---|---|
+| **Group-contrastive loss** (new) | removes content | Batches hold whole groups. Supervised contrastive loss: same-label texts from *different* groups are positives; same-group texts with *different* labels (same content!) are hard negatives. The only way to separate them is the process. |
+| **Language-adversarial head** | removes language | Language classifier through gradient reversal (DANN). Target: zero-shot es/ru. |
+| **Ordinal head** | adds label structure | HWT < HLT < LGT = increasing LLM involvement; CORAL cumulative logits next to cross-entropy. |
+| **Likelihood features** | language-agnostic signal | Per-text token log-prob / entropy / rank statistics from a small multilingual LM, fused in the ensemble. |
+| **Stacked ensemble** | accuracy | Encoder(s) + TF-IDF + likelihood features, combined by logistic regression fit on dev. |
 
-## Steps (do one by one)
-- [x] 1. Data split by group, language-stratified; language guesser (train file has no `lang`)
-- [x] 2. TF-IDF baseline: **0.930** Macro-F1 on dev
-- [x] 3. XLM-R fine-tuning + prediction pipeline (tested end to end)
-- [x] 4. Ordinal loss + language-adversarial head (`src/model.py`, flags `--ordinal --adv`)
-- [x] 5. LOLO experiment scripts (`src/lolo.py` for TF-IDF, `scripts/run_lolo_encoder.sh`)
-- [ ] 6. Full XLM-R baseline run (needs the GPU free; ~8 GB card)
-- [ ] 7. XLM-R + ordinal, + adversarial, + both: ablation table on dev and LOLO
-- [ ] 8. Likelihood features (small multilingual LM) and ensemble
-- [ ] 9. Phase 1: submit best 2–3 systems, read feedback (Dec 18–23)
-- [ ] 10. Phase 2: final submission (Dec 23–25)
-- [ ] 11. Error analysis + paper writing (Dec 26 – Jan 9), submit by Jan 10
-- [ ] 12. Reproducibility package (code, environment, exact commands) for top teams
+Paper contributions:
+1. A disentangled training recipe (content-contrastive + language-adversarial + ordinal) that is
+   new for this task and cheap (no extra data, one encoder).
+2. A **leave-one-language-out (LOLO)** study showing which signals transfer to unseen languages.
+3. Analysis of the HWT/HLT boundary: confusions vs. how much the LLM edited (edit distance between
+   HWT and HLT in each group, available in training data).
+
+## Experiments (tables for the paper)
+| Table | Content | Status |
+|---|---|---|
+| T1 main dev results | TF-IDF, XLM-R, + each component, full model, ensemble | TF-IDF done; XLM-R base + ord/adv running |
+| T2 ablation | full model minus one component at a time | to do |
+| T3 LOLO | TF-IDF vs XLM-R vs ours, 6 held-out languages | TF-IDF done (0.461) |
+| T4 official | Phase 1 / Phase 2 scores, rank | Dec 18–25 |
+| F1 figure | per-class F1 vs edit distance of HLT from HWT | to do |
+
+## Steps (one by one)
+- [x] 1. Data split by group, language-stratified; language guesser
+- [x] 2. TF-IDF baseline: **0.930** dev Macro-F1
+- [x] 3. XLM-R fine-tuning + prediction pipeline
+- [x] 4. Ordinal + language-adversarial heads (`--ordinal --adv`)
+- [x] 5. LOLO scripts; TF-IDF LOLO = **0.461** mean
+- [x] 6. Kaggle setup (T4 x2, fp16), both XLM-R runs launched
+- [ ] 7. Group-contrastive loss + group batch sampler (`--supcon`)
+- [ ] 8. Read Kaggle results: XLM-R base vs ord+adv on dev
+- [ ] 9. Ablation runs on Kaggle: +supcon, full model; then XLM-R-large for accuracy
+- [ ] 10. LOLO for XLM-R base vs full model (3 hardest languages first: pt, zh, ar)
+- [ ] 11. Likelihood features + stacked ensemble
+- [ ] 12. Phase 1 (Dec 18–23): submit 2–3 best systems, compare with dev
+- [ ] 13. Phase 2 (Dec 23–25): final submission with the best Phase 1 system
+- [ ] 14. Paper (Dec 26 – Jan 9): ACL template, 8 pages, Limitations, checklist; submit by Jan 10
+- [ ] 15. Reproducibility package for top teams
+
+## Compute budget
+- Kaggle account fahimfsouwmik: 30 GPU h/week (T4 x2), interactive sessions only (account too new
+  for background "Save Version" runs), keep browser and PC awake. One XLM-R-base run (2 epochs)
+  ≈ 70 min per T4; two runs in parallel.
+- Phase 1 test arrives Dec 18: retrain the chosen config and predict in the same session
+  (interactive session files are lost when it ends).
+- Local RTX 4060 8 GB is busy with another project; use it only for CPU work and smoke tests.
 
 ## Rules we must respect
 Only the official training set and augmentations derived from it; no external data.
 No training, pseudo-labelling or statistics on test data; each test text classified alone.
+Group structure is used only in training (test files have no groups). Likelihood features use a
+public pretrained LM applied to one text at a time (no external data, no retrieval).
 If an LLM API is used for prediction, keep requests, responses and model versions.
-Hand-made rules need a script that verifies them on the training set.
-
-## Risk notes
-- GPU: one 8 GB laptop GPU, currently shared with another training job. Keep encoder runs at
-  base size with gradient checkpointing; run long jobs overnight.
-- Translating training texts into es/ru is allowed as augmentation, but a translated human text
-  is no longer purely human-written, so it would add label noise. Treat as optional experiment.
