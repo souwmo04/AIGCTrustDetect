@@ -1,0 +1,18 @@
+# Official data: too large for GitHub (>100 MB) and not ours to redistribute.
+# Download it with scripts/download_data.sh instead.
+data/
+# Model checkpoints, predictions, logs
+runs/
+logs/
+submissions/
+*.npy
+*.safetensors
+*.bin
+*.pt
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# Local tool settings
+.claude/
