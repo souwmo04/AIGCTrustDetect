@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Run on Kaggle (GPU T4 x2, Internet on), from the repo root:
-#   bash scripts/kaggle_run.sh smoke   # 2-minute check
-#   bash scripts/kaggle_run.sh main    # baseline on GPU 0 and our method on GPU 1, in parallel
-# Outputs (checkpoints, dev scores, logs) stay under runs/ and logs/ in /kaggle/working.
+# Run on Kaggle (GPU T4 x2, Internet on), from the repo root.
+#   bash scripts/kaggle_run.sh smoke        # 2-minute check
+#   bash scripts/kaggle_run.sh main         # XLM-R baseline vs ordinal+adversarial (round 1)
+#   bash scripts/kaggle_run.sh full         # full model vs group-contrastive only (ablation)
+#   bash scripts/kaggle_run.sh lolo pt      # leave pt out: baseline vs full model
+# Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
 MODE=${1:-main}
 EPOCHS=${EPOCHS:-2}
+FULL="--ordinal --adv 1.0 --supcon 0.5 --batch-size 9"
 
 pip install -q -r requirements.txt
 [ -f data/train.json ] || bash scripts/download_data.sh
@@ -13,31 +16,37 @@ pip install -q -r requirements.txt
 mkdir -p logs
 nvidia-smi --query-gpu=name,memory.total --format=csv
 
-if [ "$MODE" = smoke ]; then
-  python src/train.py --limit 400 --max-len 128 --max-steps 10 --log-every 2 --grad-accum 1 \
-    --ordinal --adv 1.0 --out runs/smoke
-  exit 0
-fi
-
-NGPU=$(nvidia-smi -L | wc -l)
-if [ "$NGPU" -ge 2 ]; then
-  CUDA_VISIBLE_DEVICES=0 python src/train.py --epochs "$EPOCHS" --grad-ckpt \
-    --out runs/xlmr-base > logs/xlmr-base.log 2>&1 &
-  CUDA_VISIBLE_DEVICES=1 python src/train.py --epochs "$EPOCHS" --grad-ckpt --ordinal --adv 1.0 \
-    --out runs/xlmr-ord-adv > logs/xlmr-ord-adv.log 2>&1 &
-  # print progress every 5 minutes so an interactive notebook cell shows it
+# run_pair NAME1 "ARGS1" NAME2 "ARGS2": one run per GPU, progress every 5 minutes
+run_pair() {
+  CUDA_VISIBLE_DEVICES=0 python src/train.py --epochs "$EPOCHS" --grad-ckpt $2 \
+    --out "runs/$1" > "logs/$1.log" 2>&1 &
+  CUDA_VISIBLE_DEVICES=1 python src/train.py --epochs "$EPOCHS" --grad-ckpt $4 \
+    --out "runs/$3" > "logs/$3.log" 2>&1 &
   while [ -n "$(jobs -r)" ]; do
     sleep 300
     date
-    for f in logs/xlmr-base.log logs/xlmr-ord-adv.log; do
-      echo "  $f: $(grep -E '^step|Macro-F1|saved new best' "$f" | tail -n 1)"
+    for n in "$1" "$3"; do
+      echo "  $n: $(grep -E '^step|Macro-F1|saved new best' "logs/$n.log" | tail -n 1)"
     done
   done
   wait
-else
-  python src/train.py --epochs "$EPOCHS" --grad-ckpt --out runs/xlmr-base > logs/xlmr-base.log 2>&1
-  python src/train.py --epochs "$EPOCHS" --grad-ckpt --ordinal --adv 1.0 \
-    --out runs/xlmr-ord-adv > logs/xlmr-ord-adv.log 2>&1
-fi
-grep -h "best dev" logs/*.log
-for r in runs/xlmr-base runs/xlmr-ord-adv; do echo "== $r"; cat "$r/dev_scores.json"; done
+  for n in "$1" "$3"; do
+    echo "#### $n"
+    grep -B14 'saved new best' "logs/$n.log" | tail -n 15
+  done
+}
+
+case "$MODE" in
+  smoke)
+    python src/train.py --limit 400 --max-len 128 --max-steps 10 --log-every 2 --grad-accum 1 \
+      $FULL --out runs/smoke ;;
+  main)
+    run_pair xlmr-base "" xlmr-ord-adv "--ordinal --adv 1.0" ;;
+  full)
+    run_pair xlmr-full "$FULL" xlmr-supcon "--supcon 0.5 --batch-size 9" ;;
+  lolo)
+    L=${2:?usage: kaggle_run.sh lolo <lang>}
+    run_pair "lolo-base-$L" "--exclude-langs $L" "lolo-full-$L" "$FULL --exclude-langs $L" ;;
+  *)
+    echo "unknown mode $MODE"; exit 1 ;;
+esac
