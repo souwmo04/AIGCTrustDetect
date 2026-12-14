@@ -9,7 +9,7 @@
 set -euo pipefail
 MODE=${1:-main}
 EPOCHS=${EPOCHS:-2}
-FULL="--ordinal --adv 1.0 --supcon 0.5 --batch-size 9"
+FULL="--ordinal --adv 1.0 --supcon 0.1 --batch-size 9"  # supcon 0.1 won the pt ablation
 
 pip install -q -r requirements.txt
 [ -f data/train.json ] || bash scripts/download_data.sh

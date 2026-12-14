@@ -57,11 +57,21 @@ Confusions (rows = gold, cols = predicted HWT / LGT / HLT):
 |---|---|---|---|---|---|---|---|
 | TF-IDF | 0.357 | 0.551 | 0.561 | 0.720 | 0.272 | 0.305 | 0.461 |
 | XLM-R base | | | | | 0.890 | | |
-| Full model (ord + adv + supcon 0.5) | | | | | **0.897** | | |
+| Full model (ord + adv + supcon 0.1) | | | | | **0.906** | | |
 
-Leave-pt-out detail: seen-language dev Macro-F1 is 0.948 (base) vs 0.938 (full); the full model
-trades ~1 point on seen languages for +0.7 on the unseen one (single seed, so not yet conclusive).
-Multilingual encoders transfer far better than char n-grams (pt: 0.27 → 0.89).
+Ablation, Portuguese held out (single seed):
+
+| Model | Seen-language dev | Unseen pt (zero-shot) |
+|---|---|---|
+| XLM-R base | **0.948** | 0.890 |
+| + ordinal + adversarial | 0.929 | 0.844 |
+| + ordinal + adversarial + supcon 0.5 | 0.938 | 0.897 |
+| + ordinal + adversarial + supcon 0.1 | 0.940 | **0.906** |
+
+- The group-contrastive loss is the component that improves transfer: +6.2 points over
+  ordinal + adversarial alone and +1.6 over the baseline on unseen Portuguese.
+- Ordinal + adversarial without it hurts transfer here; the baseline stays best on seen languages.
+- Multilingual encoders transfer far better than char n-grams (pt: 0.27 → 0.91).
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or

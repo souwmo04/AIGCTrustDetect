@@ -63,7 +63,9 @@ Paper contributions:
 - [x] 7. Group-contrastive loss + group batch sampler (`--supcon`)
 - [x] 8. Kaggle results: XLM-R base **0.942**, + ordinal + adversarial **0.943** (gross errors 17 → 7)
 - [x] 8b. LOLO pt: XLM-R base **0.890** vs full model **0.897** zero-shot (seen: 0.948 vs 0.938)
-- [ ] 8c. Ablation on LOLO pt: ord+adv without supcon, and supcon weight 0.1
+- [x] 8c. Ablation on LOLO pt: ord+adv alone 0.844; + supcon 0.5 0.897; + supcon 0.1 **0.906** (base 0.890)
+- [ ] 8d. LOLO zh: base vs full (supcon 0.1), to check the gain holds on a second language
+- [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons
 - [ ] 9. Ablation runs on Kaggle: +supcon, full model; then XLM-R-large for accuracy
 - [ ] 10. LOLO for XLM-R base vs full model (3 hardest languages first: pt, zh, ar)
 - [ ] 11. Likelihood features + stacked ensemble
