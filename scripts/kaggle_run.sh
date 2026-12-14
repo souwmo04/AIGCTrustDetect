@@ -5,6 +5,7 @@
 #   bash scripts/kaggle_run.sh full         # full model vs group-contrastive only (ablation)
 #   bash scripts/kaggle_run.sh lolo pt      # leave pt out: baseline vs full model
 #   bash scripts/kaggle_run.sh ablate-pt    # leave pt out: ord+adv only vs full with supcon 0.1
+#   bash scripts/kaggle_run.sh supcon-pt    # leave pt out: supcon only vs full (seed 7)
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
 MODE=${1:-main}
@@ -43,8 +44,11 @@ case "$MODE" in
       $FULL --out runs/smoke ;;
   main)
     run_pair xlmr-base "" xlmr-ord-adv "--ordinal --adv 1.0" ;;
-  full)
-    run_pair xlmr-full "$FULL" xlmr-supcon "--supcon 0.5 --batch-size 9" ;;
+  full)  # all languages: full model vs contrastive loss alone
+    run_pair xlmr-full "$FULL" xlmr-supcon "--supcon 0.1 --batch-size 9" ;;
+  supcon-pt)  # Portuguese out: contrastive loss alone, and the full model with a second seed
+    run_pair lolo-supcon-pt "--supcon 0.1 --batch-size 9 --exclude-langs pt" \
+             lolo-full01-pt-s2 "$FULL --exclude-langs pt --seed 7" ;;
   lolo)
     L=${2:?usage: kaggle_run.sh lolo <lang>}
     run_pair "lolo-base-$L" "--exclude-langs $L" "lolo-full-$L" "$FULL --exclude-langs $L" ;;
