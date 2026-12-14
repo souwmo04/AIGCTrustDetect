@@ -66,16 +66,24 @@ Ablation, Portuguese held out (single seed):
 | XLM-R base | **0.948** | 0.890 |
 | + ordinal + adversarial | 0.929 | 0.844 |
 | + ordinal + adversarial + supcon 0.5 | 0.938 | 0.897 |
-| + ordinal + adversarial + supcon 0.1 | 0.940 | **0.906** |
+| + ordinal + adversarial + supcon 0.1 | 0.940 | 0.906 |
+| + supcon 0.1 only | 0.944 | **0.914** |
 
 - The group-contrastive loss is the component that improves transfer: +6.2 points over
   ordinal + adversarial alone and +1.6 over the baseline on unseen Portuguese.
 - Ordinal + adversarial without it hurts transfer here; the baseline stays best on seen languages.
 - Multilingual encoders transfer far better than char n-grams (pt: 0.27 → 0.91).
-- **Chinese held out reverses the picture:** base 0.759 vs full 0.580 (seen languages 0.952 vs
-  0.935). The full model mislabels unseen-Chinese human text as refined (401 of 1,918).
-  Since ordinal + adversarial alone also hurt on pt, the next round tests the contrastive loss
-  without them on both pt and zh.
+- **Chinese held out reverses the picture.**
+
+| Model (zh held out) | Seen-language dev | Unseen zh |
+|---|---|---|
+| XLM-R base | **0.952** | **0.759** |
+| + ordinal + adversarial + supcon 0.1 | 0.935 | 0.580 |
+| + supcon 0.1 only | 0.945 | 0.606 |
+
+  Every variant mislabels unseen-Chinese human text as refined (base 250, supcon-only 351,
+  full 401 of 1,918 HWT). The contrastive loss helps a closely related language (pt, from
+  fr/de/en) but not a distant script. Ordinal + adversarial heads hurt in both settings.
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or
