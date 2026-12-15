@@ -49,7 +49,7 @@ Paper contributions:
 |---|---|---|
 | T1 main dev results | TF-IDF, XLM-R, + each component, full model, ensemble | TF-IDF 0.930, XLM-R 0.942, +ord+adv 0.943 |
 | T2 ablation | full model minus one component at a time | to do |
-| T3 LOLO | TF-IDF vs XLM-R vs ours, 6 held-out languages | TF-IDF done (0.461) |
+| T3 LOLO | TF-IDF vs XLM-R vs ours, 6 held-out languages | TF-IDF 0.461, XLM-R 0.861, recal 0.901, + lik 0.901 |
 | T4 official | Phase 1 / Phase 2 scores, rank | Dec 18–25 |
 | F1 figure | per-class F1 vs edit distance of HLT from HWT | to do |
 
@@ -70,7 +70,11 @@ Paper contributions:
 - [x] 8g. Seed 7, pt held out: base 0.902 vs supcon-only 0.880 → 2-seed means 0.896 vs 0.897. No real gain.
 - [x] 8i. Backbone probe, LOLO zh: XLM-R-large 1 ep: seen 0.957, zh 0.704 (base 0.759). mDeBERTa crashed (fp16 weights; fixed).
 - [x] 9a. Likelihood features (Qwen2.5-1.5B pair) + LOLO fusion: mean 0.877 vs recal 0.871 vs xlmr 0.862; ar down.
-- [ ] 9b. Per-feature analysis; stronger LM pair (Qwen2.5-3B); longer context; seeds
+- [x] 9b. All 6 languages held out (XLM-R base): mean **0.861**; recalibrated on seen-language dev **0.901**;
+      + likelihood 1.5B 0.901, + likelihood 3B 0.898. Recalibration is the gain (HWT→HLT en 122→69, zh 124→80);
+      likelihood features add nothing; bigger LM no better; only delta_lp is informative; n_tok hurts.
+- [ ] 9c. Second seed for the 6 LOLO models; recalibration + likelihood without n_tok
+- [ ] 9d. Final system = XLM-R (all 6 languages) + LR recalibration fit on dev; decide on likelihood after 9c
 - [ ] 8h. Rethink the method for distant scripts (every variant turns unseen HWT into HLT):
       likelihood / perplexity features from a multilingual LM, script-agnostic signals
 - [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons

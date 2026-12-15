@@ -56,8 +56,12 @@ Confusions (rows = gold, cols = predicted HWT / LGT / HLT):
 | System | ar | de | en | fr | pt | zh | mean |
 |---|---|---|---|---|---|---|---|
 | TF-IDF | 0.357 | 0.551 | 0.561 | 0.720 | 0.272 | 0.305 | 0.461 |
-| XLM-R base | | | | | 0.890 | | **0.759** |
-| Full model (ord + adv + supcon 0.1) | | | | | **0.906** | | 0.580 |
+| XLM-R base (run of Dec 15) | 0.905 | 0.904 | 0.812 | 0.878 | 0.878 | 0.788 | 0.861 |
+| XLM-R base, recalibrated on seen-language dev | 0.883 | 0.915 | 0.914 | 0.924 | 0.925 | 0.844 | **0.901** |
+| Full model (ord + adv + supcon 0.1), earlier runs | | | | | 0.906 | 0.580 | |
+
+Run-to-run spread is large: earlier XLM-R base runs gave pt 0.890 / 0.902, zh 0.759, ar 0.924
+against 0.878, 0.788 and 0.905 here, so differences under ~2 points are not reliable.
 
 Ablation, Portuguese held out (single seed):
 
@@ -107,36 +111,63 @@ score so far (0.957) but 0.704 on unseen zh, below XLM-R-base (0.759, 2 epochs).
 count over the whole dev set is 309.) mDeBERTa-v3-base crashed
 (fp16 checkpoint weights; fixed, not yet rerun).
 
-## Likelihood features and fusion (leave-one-language-out)
+## Likelihood features and fusion (leave-one-language-out, all 6 languages)
 
 `src/likelihood.py` scores each text alone with an observer/performer pair of causal LMs
-(Qwen2.5-1.5B base / Instruct, first 384 tokens): mean log-prob under each, their difference,
+(Qwen2.5 base / Instruct, first 384 tokens): mean log-prob under each, their difference,
 entropy, cross-perplexity, Binoculars ratio, burstiness, top-1 share, log-rank and length.
-`src/fuse.py` fits small classifiers on dev rows of the *seen* languages and scores the dev rows
-of the held-out one. XLM-R probabilities come from the base model trained without that language
-(pt: seed 7).
+`src/fuse.py` fits logistic regression on dev rows of the five *seen* languages and scores the
+dev rows of the held-out one. XLM-R probabilities come from the base model trained without that
+language. "Recalibrated" = the same LR on XLM-R log-probs only (no likelihood features).
 
-| Held out | Likelihood only (LR) | XLM-R | XLM-R recalibrated | XLM-R + likelihood |
-|---|---|---|---|---|
-| pt | 0.657 | 0.902 | **0.937** | 0.933 |
-| zh | 0.534 | 0.759 | 0.788 | **0.792** |
-| ar | 0.571 | **0.924** | 0.888 | 0.905 |
-| mean | 0.587 | 0.862 | 0.871 | **0.877** |
+| Held out | Lik. 1.5B | Lik. 3B | XLM-R | XLM-R recalibrated | + lik. 1.5B | + lik. 3B |
+|---|---|---|---|---|---|---|
+| ar | 0.571 | 0.580 | **0.905** | 0.883 | 0.897 | 0.879 |
+| de | 0.451 | 0.486 | 0.904 | **0.915** | 0.912 | 0.907 |
+| en | 0.594 | 0.577 | 0.812 | **0.914** | 0.885 | 0.890 |
+| fr | 0.603 | 0.582 | 0.878 | 0.924 | **0.927** | 0.926 |
+| pt | 0.657 | 0.622 | 0.878 | 0.925 | 0.928 | **0.933** |
+| zh | 0.534 | 0.460 | 0.788 | 0.844 | **0.858** | 0.851 |
+| mean | 0.568 | 0.551 | 0.861 | 0.901 | **0.901** | 0.898 |
 
 Held-out human texts predicted as LLM-refined (of ~320 HWT per language):
 
-| Held out | XLM-R | recalibrated | + likelihood |
-|---|---|---|---|
-| pt | 63 | 43 | 45 |
-| zh | **158** | 142 | 149 |
-| ar | 38 | 21 | 19 |
+| Held out | XLM-R | recalibrated | + lik. 1.5B | + lik. 3B |
+|---|---|---|---|---|
+| ar | 64 | 27 | 26 | 27 |
+| de | 49 | 51 | 52 | 54 |
+| en | **122** | 69 | 95 | 89 |
+| fr | 92 | 52 | 49 | 52 |
+| pt | 62 | 54 | 50 | 46 |
+| zh | **124** | 80 | 80 | 80 |
 
-- Unseen Chinese: half of all human texts (158/319) are called LLM-refined.
-- Likelihood features alone are weak (0.53–0.66 vs 0.33 chance) at this LM size, and add only
-  +0.6 points on average over recalibration, with ar going down. Single seed, n≈960 each:
-  not yet a reliable gain.
-- Recalibrating XLM-R on seen-language dev data is a strong, simple control (+0.9 mean) that
-  any fusion result has to beat.
+Per likelihood feature, mean held-out F1 (1.5B / 3B): the feature alone, and the fused system
+with that feature removed (full fused system: 0.901 / 0.898).
+
+| Feature | alone | fused without it |
+|---|---|---|
+| obs_lp | 0.443 / 0.451 | 0.902 / 0.897 |
+| perf_lp | 0.460 / 0.462 | 0.901 / 0.898 |
+| delta_lp | **0.565 / 0.551** | 0.899 / 0.897 |
+| obs_ent | 0.431 / 0.451 | 0.901 / 0.898 |
+| xent | 0.442 / 0.429 | 0.901 / 0.897 |
+| bino | 0.309 / 0.327 | 0.900 / 0.898 |
+| lp_std | 0.445 / 0.457 | 0.900 / 0.898 |
+| top1 | 0.401 / 0.406 | 0.900 / 0.898 |
+| log_rank | 0.447 / 0.453 | 0.899 / 0.895 |
+| n_tok | 0.200 / 0.200 | **0.906 / 0.902** |
+
+- **Recalibration is the real gain: +4.0 points mean (0.861 → 0.901)**, almost all of it by
+  fixing the shared failure mode (unseen human text called LLM-refined): en 122 → 69,
+  fr 92 → 52, zh 124 → 80, ar 64 → 27. It costs nothing at test time and uses only official dev
+  data. It hurts ar slightly (0.905 → 0.883).
+- **Likelihood features add nothing on average** (1.5B: +0.0, 3B: −0.3). A 2× larger LM pair
+  does not help. They help zh and pt by about 1 point but hurt en by about 3.
+- The observer−performer log-prob gap (`delta_lp`) is the only feature well above chance on its
+  own; Binoculars is weak here (0.31–0.33, near chance for 3 classes).
+- Text length (`n_tok`) hurts transfer: removing it gives the best fused mean (0.906). This was
+  chosen after seeing held-out scores, so it needs confirming on another seed before use.
+- Single XLM-R seed per held-out language, n ≈ 960 each.
 
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.
