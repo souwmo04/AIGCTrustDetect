@@ -96,6 +96,12 @@ Summary of zero-shot transfer (seed 42):
 | ar (distant script) | **0.924** | 0.875 | −4.9 |
 | mean | **0.858** | 0.798 | −6.0 |
 
+**Seed check (pt held out, seed 7):** base 0.902, supcon-only 0.880. Over two seeds the pt means
+are 0.896 (base) vs 0.897 (supcon-only): the +2.4 above was seed noise (seed spread ≈ ±1.5
+points). With the current evidence, none of the added losses beats plain XLM-R fine-tuning on
+zero-shot transfer, and every model shares one failure mode on unseen languages: human text
+predicted as LLM-refined.
+
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.
 
