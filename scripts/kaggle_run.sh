@@ -6,6 +6,8 @@
 #   bash scripts/kaggle_run.sh lolo pt      # leave pt out: baseline vs full model
 #   bash scripts/kaggle_run.sh ablate-pt    # leave pt out: ord+adv only vs full with supcon 0.1
 #   bash scripts/kaggle_run.sh supcon-pt    # leave pt out: supcon only vs full (seed 7)
+#   bash scripts/kaggle_run.sh lik          # likelihood features (dev) + LOLO fusion eval
+#   bash scripts/kaggle_run.sh pair N1 "A1" N2 "A2"   # any two training runs
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
 MODE=${1:-main}
@@ -55,6 +57,33 @@ case "$MODE" in
   ablate-pt)  # isolate the contrastive loss on the leave-pt-out setting
     run_pair lolo-ordadv-pt "--ordinal --adv 1.0 --exclude-langs pt" \
              lolo-full01-pt "--ordinal --adv 1.0 --supcon 0.1 --batch-size 9 --exclude-langs pt" ;;
+  lik)  # likelihood features for the dev split on both GPUs, then LOLO fusion eval
+    OBS=${2:-Qwen/Qwen2.5-1.5B}; PERF=${3:-Qwen/Qwen2.5-1.5B-Instruct}; TAG=${4:-qwen15}
+    for i in 0 1; do
+      CUDA_VISIBLE_DEVICES=$i python src/likelihood.py --observer "$OBS" --performer "$PERF" \
+        --split dev --shard $i/2 --out "feats/dev_$TAG.$i.npy" > "logs/lik-$TAG.$i.log" 2>&1 &
+    done
+    while [ -n "$(jobs -r)" ]; do sleep 120; date; tail -qn 1 logs/lik-$TAG.*.log; done
+    wait
+    tail -qn 2 logs/lik-$TAG.*.log
+    python - "$TAG" <<'PY'
+import json, sys, numpy as np
+t = sys.argv[1]
+parts = [np.load(f"feats/dev_{t}.{i}.npy") for i in (0, 1)]
+ids = [json.load(open(f"feats/dev_{t}.{i}.ids.json")) for i in (0, 1)]
+n = len(ids[0]) + len(ids[1])
+F = np.zeros((n, parts[0].shape[1]), np.float32); I = [None] * n
+F[0::2], F[1::2] = parts; I[0::2], I[1::2] = ids
+np.save(f"feats/dev_{t}.npy", F); json.dump(I, open(f"feats/dev_{t}.ids.json", "w"))
+print("merged", F.shape)
+PY
+    P=""
+    for L in pt zh ar; do
+      for r in runs/lolo-base-$L runs/lolo-base-$L-s7; do
+        [ -f "$r/dev_probs.npy" ] && { P="$P $L=$r/dev_probs.npy"; break; }
+      done
+    done
+    python src/fuse.py --feats "feats/dev_$TAG.npy" --probs $P --out "results/fuse_$TAG.json" ;;
   pair)  # any two runs: pair NAME1 "ARGS1" NAME2 "ARGS2"
     run_pair "$2" "$3" "$4" "$5" ;;
   *)
