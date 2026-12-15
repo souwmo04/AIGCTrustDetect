@@ -7,8 +7,10 @@
 #   bash scripts/kaggle_run.sh ablate-pt    # leave pt out: ord+adv only vs full with supcon 0.1
 #   bash scripts/kaggle_run.sh supcon-pt    # leave pt out: supcon only vs full (seed 7)
 #   bash scripts/kaggle_run.sh lolo-base-all  # plain XLM-R, each of the 6 languages held out
+#                                             # (SEED=13 -> runs/lolo-base-<L>-s13)
 #   bash scripts/kaggle_run.sh lik [OBS PERF TAG]  # likelihood features (dev) + LOLO fusion eval
-#                                                  # (LIK_BS=1 for 3B+ models)
+#                                                  # (LIK_BS=1 for 3B+ models; SFX=-s13 fuses
+#                                                  #  with the seed-13 runs; features reused if present)
 #   bash scripts/kaggle_run.sh pair N1 "A1" N2 "A2"   # any two training runs
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
@@ -57,14 +59,16 @@ case "$MODE" in
     L=${2:?usage: kaggle_run.sh lolo <lang>}
     run_pair "lolo-base-$L" "--exclude-langs $L" "lolo-full-$L" "$FULL --exclude-langs $L" ;;
   lolo-base-all)  # plain XLM-R with each seen language held out (6 runs, 3 pairs)
-    run_pair lolo-base-pt "--exclude-langs pt" lolo-base-zh "--exclude-langs zh"
-    run_pair lolo-base-ar "--exclude-langs ar" lolo-base-de "--exclude-langs de"
-    run_pair lolo-base-en "--exclude-langs en" lolo-base-fr "--exclude-langs fr" ;;
+    S=${SEED:+-s$SEED}; A=${SEED:+--seed $SEED}
+    run_pair lolo-base-pt$S "--exclude-langs pt $A" lolo-base-zh$S "--exclude-langs zh $A"
+    run_pair lolo-base-ar$S "--exclude-langs ar $A" lolo-base-de$S "--exclude-langs de $A"
+    run_pair lolo-base-en$S "--exclude-langs en $A" lolo-base-fr$S "--exclude-langs fr $A" ;;
   ablate-pt)  # isolate the contrastive loss on the leave-pt-out setting
     run_pair lolo-ordadv-pt "--ordinal --adv 1.0 --exclude-langs pt" \
              lolo-full01-pt "--ordinal --adv 1.0 --supcon 0.1 --batch-size 9 --exclude-langs pt" ;;
   lik)  # likelihood features for the dev split on both GPUs, then LOLO fusion eval
     OBS=${2:-Qwen/Qwen2.5-1.5B}; PERF=${3:-Qwen/Qwen2.5-1.5B-Instruct}; TAG=${4:-qwen15}
+    if [ ! -f "feats/dev_$TAG.npy" ]; then
     for i in 0 1; do
       CUDA_VISIBLE_DEVICES=$i python src/likelihood.py --observer "$OBS" --performer "$PERF" \
         --split dev --shard $i/2 --batch-size "${LIK_BS:-2}" --out "feats/dev_$TAG.$i.npy" > "logs/lik-$TAG.$i.log" 2>&1 &
@@ -83,13 +87,15 @@ F[0::2], F[1::2] = parts; I[0::2], I[1::2] = ids
 np.save(f"feats/dev_{t}.npy", F); json.dump(I, open(f"feats/dev_{t}.ids.json", "w"))
 print("merged", F.shape)
 PY
+    fi
     P=""
     for L in ar de en fr pt zh; do
-      for r in runs/lolo-base-$L runs/lolo-base-$L-s7; do
+      if [ -n "${SFX:-}" ]; then C="runs/lolo-base-$L$SFX"; else C="runs/lolo-base-$L runs/lolo-base-$L-s7"; fi
+      for r in $C; do
         [ -f "$r/dev_probs.npy" ] && { P="$P $L=$r/dev_probs.npy"; break; }
       done
     done
-    python src/fuse.py --feats "feats/dev_$TAG.npy" --probs $P --out "results/fuse_$TAG.json" ;;
+    python src/fuse.py --feats "feats/dev_$TAG.npy" --probs $P --out "results/fuse_$TAG${SFX:-}.json" ;;
   pair)  # any two runs: pair NAME1 "ARGS1" NAME2 "ARGS2"
     run_pair "$2" "$3" "$4" "$5" ;;
   *)
