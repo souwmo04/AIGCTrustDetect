@@ -84,6 +84,32 @@ def main():
         for k, v in res.items():
             print(f"   {k:11s} F1 {v['f1']:.4f}   HWT->HLT {v['hwt_as_hlt']}")
 
+    # mean over the held-out languages that have every row (those with LOLO XLM-R probs)
+    full = [L for L in langs if L in probs] or langs
+    print(f"== mean over {','.join(full)}")
+    for k in results[full[0]]:
+        print(f"   {k:11s} F1 {np.mean([results[L][k]['f1'] for L in full]):.4f}")
+
+    # per-feature analysis: each feature alone, and fused minus one feature (mean held-out F1)
+    from likelihood import FEATS
+    feat_rows = {}
+    for j, name in enumerate(FEATS):
+        alone, drop = [], []
+        for L in full:
+            tr = np.isin(lang, [s for s in SEEN if s != L])
+            te = lang == L
+            m = lr().fit(feats[tr][:, [j]], y[tr])
+            alone.append(macro_f1(y[te], m.predict(feats[te][:, [j]])))
+            if L in probs:
+                X = np.hstack([np.log(np.clip(probs[L], 1e-6, 1)), np.delete(feats, j, axis=1)])
+                drop.append(macro_f1(y[te], lr().fit(X[tr], y[tr]).predict(X[te])))
+        feat_rows[name] = {"alone": round(float(np.mean(alone)), 4),
+                           "fused_without": round(float(np.mean(drop)), 4) if drop else None}
+    print("== per feature (mean held-out F1): alone | fused without it")
+    for name, v in feat_rows.items():
+        print(f"   {name:9s} {v['alone']:.4f} | {v['fused_without']}")
+    results["_per_feature"] = feat_rows
+
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     json.dump(results, open(args.out, "w"), indent=1)
 

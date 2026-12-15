@@ -6,7 +6,9 @@
 #   bash scripts/kaggle_run.sh lolo pt      # leave pt out: baseline vs full model
 #   bash scripts/kaggle_run.sh ablate-pt    # leave pt out: ord+adv only vs full with supcon 0.1
 #   bash scripts/kaggle_run.sh supcon-pt    # leave pt out: supcon only vs full (seed 7)
-#   bash scripts/kaggle_run.sh lik          # likelihood features (dev) + LOLO fusion eval
+#   bash scripts/kaggle_run.sh lolo-base-all  # plain XLM-R, each of the 6 languages held out
+#   bash scripts/kaggle_run.sh lik [OBS PERF TAG]  # likelihood features (dev) + LOLO fusion eval
+#                                                  # (LIK_BS=1 for 3B+ models)
 #   bash scripts/kaggle_run.sh pair N1 "A1" N2 "A2"   # any two training runs
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
@@ -54,6 +56,10 @@ case "$MODE" in
   lolo)
     L=${2:?usage: kaggle_run.sh lolo <lang>}
     run_pair "lolo-base-$L" "--exclude-langs $L" "lolo-full-$L" "$FULL --exclude-langs $L" ;;
+  lolo-base-all)  # plain XLM-R with each seen language held out (6 runs, 3 pairs)
+    run_pair lolo-base-pt "--exclude-langs pt" lolo-base-zh "--exclude-langs zh"
+    run_pair lolo-base-ar "--exclude-langs ar" lolo-base-de "--exclude-langs de"
+    run_pair lolo-base-en "--exclude-langs en" lolo-base-fr "--exclude-langs fr" ;;
   ablate-pt)  # isolate the contrastive loss on the leave-pt-out setting
     run_pair lolo-ordadv-pt "--ordinal --adv 1.0 --exclude-langs pt" \
              lolo-full01-pt "--ordinal --adv 1.0 --supcon 0.1 --batch-size 9 --exclude-langs pt" ;;
@@ -61,7 +67,7 @@ case "$MODE" in
     OBS=${2:-Qwen/Qwen2.5-1.5B}; PERF=${3:-Qwen/Qwen2.5-1.5B-Instruct}; TAG=${4:-qwen15}
     for i in 0 1; do
       CUDA_VISIBLE_DEVICES=$i python src/likelihood.py --observer "$OBS" --performer "$PERF" \
-        --split dev --shard $i/2 --out "feats/dev_$TAG.$i.npy" > "logs/lik-$TAG.$i.log" 2>&1 &
+        --split dev --shard $i/2 --batch-size "${LIK_BS:-2}" --out "feats/dev_$TAG.$i.npy" > "logs/lik-$TAG.$i.log" 2>&1 &
     done
     while [ -n "$(jobs -r)" ]; do sleep 120; date; tail -qn 1 logs/lik-$TAG.*.log; done
     wait
@@ -78,7 +84,7 @@ np.save(f"feats/dev_{t}.npy", F); json.dump(I, open(f"feats/dev_{t}.ids.json", "
 print("merged", F.shape)
 PY
     P=""
-    for L in pt zh ar; do
+    for L in ar de en fr pt zh; do
       for r in runs/lolo-base-$L runs/lolo-base-$L-s7; do
         [ -f "$r/dev_probs.npy" ] && { P="$P $L=$r/dev_probs.npy"; break; }
       done
