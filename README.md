@@ -81,8 +81,8 @@ Ablation, Portuguese held out (single seed):
 | + ordinal + adversarial + supcon 0.1 | 0.935 | 0.580 |
 | + supcon 0.1 only | 0.945 | 0.606 |
 
-  Every variant mislabels unseen-Chinese human text as refined (base 250, supcon-only 351,
-  full 401 of 1,918 HWT). The contrastive loss helps a closely related language (pt, from
+  (Note: confusion counts printed by train.py are over the whole dev set; held-out-only counts
+  are in the likelihood section below.) The contrastive loss helps a closely related language (pt, from
   fr/de/en) but not a distant script. Ordinal + adversarial heads hurt in both settings.
 
 - **Arabic held out agrees with Chinese:** base **0.924** vs supcon-only 0.875 (seen 0.944 vs 0.941).
@@ -103,9 +103,40 @@ zero-shot transfer, and every model shares one failure mode on unseen languages:
 predicted as LLM-refined.
 
 **Backbone probe, zh held out:** XLM-R-large (1 epoch, lr 1e-5) reaches the best seen-language
-score so far (0.957) but 0.704 on unseen zh, below XLM-R-base (0.759, 2 epochs). Its
-unseen-zh errors are the same HWT → HLT pattern (309 of 1,918). mDeBERTa-v3-base crashed
+score so far (0.957) but 0.704 on unseen zh, below XLM-R-base (0.759, 2 epochs). (Its HWT → HLT
+count over the whole dev set is 309.) mDeBERTa-v3-base crashed
 (fp16 checkpoint weights; fixed, not yet rerun).
+
+## Likelihood features and fusion (leave-one-language-out)
+
+`src/likelihood.py` scores each text alone with an observer/performer pair of causal LMs
+(Qwen2.5-1.5B base / Instruct, first 384 tokens): mean log-prob under each, their difference,
+entropy, cross-perplexity, Binoculars ratio, burstiness, top-1 share, log-rank and length.
+`src/fuse.py` fits small classifiers on dev rows of the *seen* languages and scores the dev rows
+of the held-out one. XLM-R probabilities come from the base model trained without that language
+(pt: seed 7).
+
+| Held out | Likelihood only (LR) | XLM-R | XLM-R recalibrated | XLM-R + likelihood |
+|---|---|---|---|---|
+| pt | 0.657 | 0.902 | **0.937** | 0.933 |
+| zh | 0.534 | 0.759 | 0.788 | **0.792** |
+| ar | 0.571 | **0.924** | 0.888 | 0.905 |
+| mean | 0.587 | 0.862 | 0.871 | **0.877** |
+
+Held-out human texts predicted as LLM-refined (of ~320 HWT per language):
+
+| Held out | XLM-R | recalibrated | + likelihood |
+|---|---|---|---|
+| pt | 63 | 43 | 45 |
+| zh | **158** | 142 | 149 |
+| ar | 38 | 21 | 19 |
+
+- Unseen Chinese: half of all human texts (158/319) are called LLM-refined.
+- Likelihood features alone are weak (0.53–0.66 vs 0.33 chance) at this LM size, and add only
+  +0.6 points on average over recalibration, with ar going down. Single seed, n≈960 each:
+  not yet a reliable gain.
+- Recalibrating XLM-R on seen-language dev data is a strong, simple control (+0.9 mean) that
+  any fusion result has to beat.
 
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.

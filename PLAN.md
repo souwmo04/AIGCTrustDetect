@@ -69,6 +69,8 @@ Paper contributions:
 - [x] 8f. LOLO ar: base **0.924** vs supcon-only 0.875. Base wins on both distant scripts.
 - [x] 8g. Seed 7, pt held out: base 0.902 vs supcon-only 0.880 → 2-seed means 0.896 vs 0.897. No real gain.
 - [x] 8i. Backbone probe, LOLO zh: XLM-R-large 1 ep: seen 0.957, zh 0.704 (base 0.759). mDeBERTa crashed (fp16 weights; fixed).
+- [x] 9a. Likelihood features (Qwen2.5-1.5B pair) + LOLO fusion: mean 0.877 vs recal 0.871 vs xlmr 0.862; ar down.
+- [ ] 9b. Per-feature analysis; stronger LM pair (Qwen2.5-3B); longer context; seeds
 - [ ] 8h. Rethink the method for distant scripts (every variant turns unseen HWT into HLT):
       likelihood / perplexity features from a multilingual LM, script-agnostic signals
 - [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons
