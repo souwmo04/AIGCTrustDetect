@@ -68,7 +68,7 @@ Paper contributions:
 - [x] 8d2. supcon-only: pt **0.914** (best), zh 0.606 (base 0.759 still best). Ord/adv heads hurt both.
 - [x] 8f. LOLO ar: base **0.924** vs supcon-only 0.875. Base wins on both distant scripts.
 - [x] 8g. Seed 7, pt held out: base 0.902 vs supcon-only 0.880 → 2-seed means 0.896 vs 0.897. No real gain.
-- [ ] 8i. Backbone probe on LOLO zh (hardest): mDeBERTa-v3-base, XLM-R-large
+- [x] 8i. Backbone probe, LOLO zh: XLM-R-large 1 ep: seen 0.957, zh 0.704 (base 0.759). mDeBERTa crashed (fp16 weights; fixed).
 - [ ] 8h. Rethink the method for distant scripts (every variant turns unseen HWT into HLT):
       likelihood / perplexity features from a multilingual LM, script-agnostic signals
 - [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons

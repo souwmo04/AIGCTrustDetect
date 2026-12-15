@@ -102,6 +102,11 @@ points). With the current evidence, none of the added losses beats plain XLM-R f
 zero-shot transfer, and every model shares one failure mode on unseen languages: human text
 predicted as LLM-refined.
 
+**Backbone probe, zh held out:** XLM-R-large (1 epoch, lr 1e-5) reaches the best seen-language
+score so far (0.957) but 0.704 on unseen zh, below XLM-R-base (0.759, 2 epochs). Its
+unseen-zh errors are the same HWT → HLT pattern (309 of 1,918). mDeBERTa-v3-base crashed
+(fp16 checkpoint weights; fixed, not yet rerun).
+
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.
 

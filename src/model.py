@@ -61,7 +61,7 @@ def _supcon_fp32(z, labels, temperature):
 class ProcessDetector(nn.Module):
     def __init__(self, encoder_name, n_langs=0, use_ordinal=False, use_supcon=False, dropout=0.1):
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(encoder_name)
+        self.encoder = AutoModel.from_pretrained(encoder_name, torch_dtype=torch.float32)  # mDeBERTa ships fp16 weights
         h = self.encoder.config.hidden_size
         self.drop = nn.Dropout(dropout)
         self.cls_head = nn.Linear(h, 3)
