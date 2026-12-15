@@ -73,8 +73,11 @@ Paper contributions:
 - [x] 9b. All 6 languages held out (XLM-R base): mean **0.861**; recalibrated on seen-language dev **0.901**;
       + likelihood 1.5B 0.901, + likelihood 3B 0.898. Recalibration is the gain (HWT→HLT en 122→69, zh 124→80);
       likelihood features add nothing; bigger LM no better; only delta_lp is informative; n_tok hurts.
-- [ ] 9c. Second seed for the 6 LOLO models; recalibration + likelihood without n_tok
-- [ ] 9d. Final system = XLM-R (all 6 languages) + LR recalibration fit on dev; decide on likelihood after 9c
+- [x] 9c. Seed 13, all 6 LOLO models: xlmr 0.846, recal **0.884**, + lik 0.883, + lik without n_tok 0.888.
+      2-seed means: xlmr 0.854, recal 0.892, lik without n_tok **0.897** (+0.5 on both seeds; small).
+      zh zero-shot unstable (0.79 vs 0.59); same-seed runs differ by up to 3 points (pt).
+- [ ] 9d. Final system = XLM-R (all 6 languages) + LR recalibration fit on dev, with optional
+      likelihood 1.5B features without n_tok (+0.5, consistent over 2 seeds but within noise)
 - [ ] 8h. Rethink the method for distant scripts (every variant turns unseen HWT into HLT):
       likelihood / perplexity features from a multilingual LM, script-agnostic signals
 - [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons

@@ -169,6 +169,41 @@ with that feature removed (full fused system: 0.901 / 0.898).
   chosen after seeing held-out scores, so it needs confirming on another seed before use.
 - Single XLM-R seed per held-out language, n ≈ 960 each.
 
+**Second seed (seed 13, all 6 LOLO models retrained, 1.5B likelihood features).**
+Numbers are taken from the Kaggle run log. The session has no persistence, so the result
+JSON was not kept.
+
+| Held out | XLM-R | recalibrated | + lik. 1.5B | HWT→HLT (XLM-R / recal / fused) |
+|---|---|---|---|---|
+| ar | 0.927 | 0.905 | 0.924 | 37 / 29 / 26 |
+| de | 0.846 | 0.882 | 0.884 | 116 / 86 / 87 |
+| en | 0.888 | **0.940** | 0.903 | 89 / 52 / 87 |
+| fr | 0.918 | 0.936 | 0.935 | 49 / 33 / 33 |
+| pt | 0.914 | 0.933 | 0.932 | 54 / 36 / 36 |
+| zh | 0.586 | 0.706 | 0.718 | 229 / 210 / 213 |
+| mean | 0.846 | **0.884** | 0.883 | |
+
+Fused without `n_tok`: 0.888 (seed 13). Every other feature, when removed, gives 0.880–0.884.
+
+Two-seed means (seeds 42 and 13):
+
+| System | seed 42 | seed 13 | mean |
+|---|---|---|---|
+| XLM-R zero-shot | 0.861 | 0.846 | 0.854 |
+| + LR recalibration | 0.901 | 0.884 | **0.892** |
+| + recalibration + lik. 1.5B | 0.901 | 0.883 | 0.892 |
+| + recalibration + lik. 1.5B without `n_tok` | 0.906 | 0.888 | **0.897** |
+
+- Recalibration again gives about +4 points (+3.8 on seed 13). It is the robust part of the system.
+- Likelihood features with all 10 inputs add nothing on either seed (+0.0 / −0.1).
+- Removing `n_tok` gives +0.5 over recalibration on both seeds (+0.5 / +0.4). The direction holds,
+  but the gain is small next to the seed spread.
+- **zh is unstable:** XLM-R zero-shot zh was 0.788 (seed 42) and 0.586 (seed 13); two other seed-13
+  runs gave 0.60 and 0.59. When zh fails, unseen Chinese human text is called LLM-refined
+  (229 of 319). Recalibration only partly fixes this (0.706).
+- Training is not bit-for-bit reproducible on Kaggle T4s. The same seed gave pt 0.883 in one run
+  and 0.914 in another, so single-run differences under about 2 points should not be read as real.
+
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.
 
