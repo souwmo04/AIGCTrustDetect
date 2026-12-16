@@ -101,17 +101,20 @@ PY
   final)  # submission system: XLM-R on all 6 languages, 2 seeds, recalibration fit on dev
     run_pair final-s42 "--seed 42" final-s13 "--seed 13"
     python src/recal.py --runs runs/final-s42 runs/final-s13 --out runs/recal.joblib
-    # dry runs: dev (recalibrator is in-sample here, so this checks format, not accuracy) and mock test
-    python src/predict.py --model runs/final-s42/best runs/final-s13/best --recal runs/recal.joblib \
-      --test data/splits/dev.jsonl --out submissions/dryrun/dev.json
-    python src/predict.py --model runs/final-s42/best runs/final-s13/best --recal runs/recal.joblib \
-      --test data/mock_test.json --out submissions/dryrun/mock/prediction.json
-    # everything test day needs, in one folder that a saved notebook version keeps
+    # everything test day needs, in one folder that a saved notebook version keeps.
+    # Saved BEFORE the dry runs, so a failing dry run can never lose the trained models.
     mkdir -p final
     for s in s42 s13; do rm -rf "final/$s"; cp -r "runs/final-$s/best" "final/$s"
       cp "runs/final-$s/dev_probs.npy" "runs/final-$s/dev_scores.json" "final/$s/"; done
     cp runs/recal.joblib final/
-    du -sh final ;;
+    du -sh final
+    # dry runs: dev (recalibrator is in-sample here, so this checks format, not accuracy) and mock test
+    python src/predict.py --model final/s42 final/s13 --recal final/recal.joblib \
+      --test data/splits/dev.jsonl --out submissions/dryrun/dev.json
+    if [ -f data/mock_test.json ]; then  # gitignored: present locally, not on Kaggle
+      python src/predict.py --model final/s42 final/s13 --recal final/recal.joblib \
+        --test data/mock_test.json --out submissions/dryrun/mock/prediction.json
+    else echo "data/mock_test.json not found, skipping mock dry run"; fi ;;
   predict)  # test day: predict TEST_JSON OUT_JSON [FINAL_DIR]
     T=${2:?usage: kaggle_run.sh predict <test.json> <out.json> [final dir]}; O=${3:?}; D=${4:-final}
     python src/predict.py --model "$D/s42" "$D/s13" --recal "$D/recal.joblib" --test "$T" --out "$O" ;;
