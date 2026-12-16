@@ -11,6 +11,8 @@
 #   bash scripts/kaggle_run.sh lik [OBS PERF TAG]  # likelihood features (dev) + LOLO fusion eval
 #                                                  # (LIK_BS=1 for 3B+ models; SFX=-s13 fuses
 #                                                  #  with the seed-13 runs; features reused if present)
+#   bash scripts/kaggle_run.sh final        # submission system (2 seeds + recalibration) -> final/
+#   bash scripts/kaggle_run.sh predict TEST.json OUT.json [final dir]   # test-day prediction
 #   bash scripts/kaggle_run.sh pair N1 "A1" N2 "A2"   # any two training runs
 # Two runs go in parallel, one per GPU. Outputs: runs/<name>/ and logs/<name>.log
 set -euo pipefail
@@ -96,6 +98,23 @@ PY
       done
     done
     python src/fuse.py --feats "feats/dev_$TAG.npy" --probs $P --out "results/fuse_$TAG${SFX:-}.json" ;;
+  final)  # submission system: XLM-R on all 6 languages, 2 seeds, recalibration fit on dev
+    run_pair final-s42 "--seed 42" final-s13 "--seed 13"
+    python src/recal.py --runs runs/final-s42 runs/final-s13 --out runs/recal.joblib
+    # dry runs: dev (recalibrator is in-sample here, so this checks format, not accuracy) and mock test
+    python src/predict.py --model runs/final-s42/best runs/final-s13/best --recal runs/recal.joblib \
+      --test data/splits/dev.jsonl --out submissions/dryrun/dev.json
+    python src/predict.py --model runs/final-s42/best runs/final-s13/best --recal runs/recal.joblib \
+      --test data/mock_test.json --out submissions/dryrun/mock/prediction.json
+    # everything test day needs, in one folder that a saved notebook version keeps
+    mkdir -p final
+    for s in s42 s13; do rm -rf "final/$s"; cp -r "runs/final-$s/best" "final/$s"
+      cp "runs/final-$s/dev_probs.npy" "runs/final-$s/dev_scores.json" "final/$s/"; done
+    cp runs/recal.joblib final/
+    du -sh final ;;
+  predict)  # test day: predict TEST_JSON OUT_JSON [FINAL_DIR]
+    T=${2:?usage: kaggle_run.sh predict <test.json> <out.json> [final dir]}; O=${3:?}; D=${4:-final}
+    python src/predict.py --model "$D/s42" "$D/s13" --recal "$D/recal.joblib" --test "$T" --out "$O" ;;
   pair)  # any two runs: pair NAME1 "ARGS1" NAME2 "ARGS2"
     run_pair "$2" "$3" "$4" "$5" ;;
   *)
