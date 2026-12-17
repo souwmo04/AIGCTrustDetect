@@ -17,3 +17,6 @@ __pycache__/
 # Local tool settings
 .claude/
 feats/
+
+# trained submission models (from Kaggle output)
+final/
