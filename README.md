@@ -21,6 +21,8 @@ python src/train.py --out runs/xlmr-base --grad-ckpt                         # b
 python src/train.py --ordinal --adv 1.0 --supcon 0.5 --batch-size 9 --out runs/full --grad-ckpt  # full model
 bash scripts/kaggle_run.sh lolo pt      # on Kaggle: baseline vs full model with pt held out
 python src/predict.py --model runs/xlmr-ord-adv/best --test data/testp1.json --out submissions/p1/prediction.json
+bash scripts/kaggle_run.sh final       # on Kaggle: submission system (2 seeds + recalibration) -> final/
+bash scripts/kaggle_run.sh predict data/testp1.json submissions/p1/prediction.json final  # test day
 ```
 Useful `train.py` options: `--ordinal` (ordinal loss over HWT < HLT < LGT), `--supcon W`
 (group-contrastive loss; batches become whole groups), `--adv W`
@@ -206,6 +208,18 @@ Two-seed means (seeds 42 and 13):
 
 For the official test, es is close to pt/fr (the pt case) and ru uses a script not seen in
 training (the zh/ar case), so these results bear directly on the hidden test languages.
+
+## Submission system (Phase 1)
+XLM-R base trained on all six languages with seeds 42 and 13, probabilities averaged, then a logistic
+regression on log-probabilities fit on the dev set to correct the HWT->HLT bias.
+
+| dev (5754 rows) | ar | de | en | fr | pt | zh | all |
+|---|---|---|---|---|---|---|---|
+| seed average, raw | 0.952 | 0.923 | 0.967 | 0.936 | 0.950 | 0.951 | 0.946 |
+| + recal (fit on the other 5 languages) | 0.968 | 0.946 | 0.975 | 0.951 | 0.969 | 0.961 | |
+
+Dev was also used for checkpoint selection, so these are optimistic; the LOLO numbers above are the
+honest estimate for unseen languages (es, ru). Recalibration cuts HWT->HLT errors from 209 to about 100.
 
 ## Rules to respect (see task page)
 Only official training data (+ augmentations derived from it). No test-set training, pseudo-labels, or

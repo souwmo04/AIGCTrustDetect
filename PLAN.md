@@ -76,8 +76,11 @@ Paper contributions:
 - [x] 9c. Seed 13, all 6 LOLO models: xlmr 0.846, recal **0.884**, + lik 0.883, + lik without n_tok 0.888.
       2-seed means: xlmr 0.854, recal 0.892, lik without n_tok **0.897** (+0.5 on both seeds; small).
       zh zero-shot unstable (0.79 vs 0.59); same-seed runs differ by up to 3 points (pt).
-- [ ] 9d. Final system = XLM-R (all 6 languages) + LR recalibration fit on dev, with optional
-      likelihood 1.5B features without n_tok (+0.5, consistent over 2 seeds but within noise)
+- [x] 9d. Final system = XLM-R (all 6 languages, seeds 42 + 13) + LR recalibration fit on dev.
+      Trained on Kaggle (notebook aigctrustdetect-final, Version 2, 78 min): dev F1 s42 0.942,
+      s13 0.947, seed average 0.946; recal fit on other 5 languages 0.946-0.975 per language.
+      Output final/ (2.2 GB): s42, s13, recal.joblib. Local RTX 4060 pipeline check passed (7 min).
+      Likelihood features left out for Phase 1 (optional, +0.5 within noise).
 - [ ] 8h. Rethink the method for distant scripts (every variant turns unseen HWT into HLT):
       likelihood / perplexity features from a multilingual LM, script-agnostic signals
 - [ ] 8e. supcon-only (no ord/adv) on LOLO pt, and 2 more seeds for the key comparisons
