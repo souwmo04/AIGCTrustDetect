@@ -1,0 +1,130 @@
+{
+  "probs": [
+    "final/s42/dev_probs.npy",
+    "final/s13/dev_probs.npy"
+  ],
+  "bins": [
+    {
+      "bin": 0,
+      "lo": 0.0,
+      "hi": 0.29687702678799555,
+      "n": 384,
+      "hwt_as_hlt": 0.14583333333333334,
+      "hlt_as_hwt": 0.08854166666666667,
+      "any_pair_error": 0.234375,
+      "mean_p_hlt_on_hwt": 0.1704655535255218,
+      "mean_p_hwt_on_hlt": 0.09884829982290218
+    },
+    {
+      "bin": 1,
+      "lo": 0.29687702678799555,
+      "hi": 0.4152851317172266,
+      "n": 383,
+      "hwt_as_hlt": 0.14882506527415143,
+      "hlt_as_hwt": 0.007832898172323759,
+      "any_pair_error": 0.1566579634464752,
+      "mean_p_hlt_on_hwt": 0.15448105275363774,
+      "mean_p_hwt_on_hlt": 0.018550413756066676
+    },
+    {
+      "bin": 2,
+      "lo": 0.4152851317172266,
+      "hi": 0.5177227999498838,
+      "n": 384,
+      "hwt_as_hlt": 0.11979166666666667,
+      "hlt_as_hwt": 0.0,
+      "any_pair_error": 0.11979166666666667,
+      "mean_p_hlt_on_hwt": 0.13138537108515416,
+      "mean_p_hwt_on_hlt": 0.006287793313029273
+    },
+    {
+      "bin": 3,
+      "lo": 0.5177227999498838,
+      "hi": 0.6544911037857539,
+      "n": 383,
+      "hwt_as_hlt": 0.06266318537859007,
+      "hlt_as_hwt": 0.007832898172323759,
+      "any_pair_error": 0.07049608355091384,
+      "mean_p_hlt_on_hwt": 0.08882341619341466,
+      "mean_p_hwt_on_hlt": 0.007715196670119736
+    },
+    {
+      "bin": 4,
+      "lo": 0.6544911037857539,
+      "hi": 0.9959677419354839,
+      "n": 384,
+      "hwt_as_hlt": 0.06770833333333333,
+      "hlt_as_hwt": 0.0026041666666666665,
+      "any_pair_error": 0.0703125,
+      "mean_p_hlt_on_hwt": 0.07829277300224173,
+      "mean_p_hwt_on_hlt": 0.0029250060529827002
+    }
+  ],
+  "per_lang": {
+    "ar": {
+      "n": 319,
+      "median_dist": 0.6278026905829597,
+      "hlt_as_hwt_low": 0.075,
+      "hlt_as_hwt_high": 0.006289308176100629,
+      "hwt_as_hlt_low": 0.06875,
+      "hwt_as_hlt_high": 0.031446540880503145
+    },
+    "de": {
+      "n": 319,
+      "median_dist": 0.4818325434439179,
+      "hlt_as_hwt_low": 0.025,
+      "hlt_as_hwt_high": 0.0,
+      "hwt_as_hlt_low": 0.25625,
+      "hwt_as_hlt_high": 0.13836477987421383
+    },
+    "en": {
+      "n": 319,
+      "median_dist": 0.4796747967479674,
+      "hlt_as_hwt_low": 0.025,
+      "hlt_as_hwt_high": 0.006289308176100629,
+      "hwt_as_hlt_low": 0.08125,
+      "hwt_as_hlt_high": 0.03773584905660377
+    },
+    "es": {
+      "n": 1,
+      "median_dist": 0.22687224669603523,
+      "hlt_as_hwt_low": 0.0,
+      "hlt_as_hwt_high": NaN,
+      "hwt_as_hlt_low": 0.0,
+      "hwt_as_hlt_high": NaN
+    },
+    "fr": {
+      "n": 319,
+      "median_dist": 0.4861788617886179,
+      "hlt_as_hwt_low": 0.03125,
+      "hlt_as_hwt_high": 0.0,
+      "hwt_as_hlt_low": 0.20625,
+      "hwt_as_hlt_high": 0.09433962264150944
+    },
+    "pt": {
+      "n": 321,
+      "median_dist": 0.43495145631067966,
+      "hlt_as_hwt_low": 0.037267080745341616,
+      "hlt_as_hwt_high": 0.0,
+      "hwt_as_hlt_low": 0.12422360248447205,
+      "hwt_as_hlt_high": 0.06875
+    },
+    "unk": {
+      "n": 1,
+      "median_dist": 0.40785498489425986,
+      "hlt_as_hwt_low": 0.0,
+      "hlt_as_hwt_high": NaN,
+      "hwt_as_hlt_low": 0.0,
+      "hwt_as_hlt_high": NaN
+    },
+    "zh": {
+      "n": 319,
+      "median_dist": 0.31166666666666665,
+      "hlt_as_hwt_low": 0.049689440993788817,
+      "hlt_as_hwt_high": 0.0,
+      "hwt_as_hlt_low": 0.12422360248447205,
+      "hwt_as_hlt_high": 0.0759493670886076
+    }
+  },
+  "spearman_dist_p_hwt_on_hlt": -0.5153901737454512
+}
