@@ -97,6 +97,26 @@ def score(model, tok, rows, max_len, bs):
     return np.concatenate(out)
 
 
+def score_windows(model, tok, rows, max_len, bs, n_windows):
+    """Score up to n_windows evenly spread max_len-token windows per text; average the probs.
+    Texts that fit in one window are scored once, so short texts are unaffected."""
+    pieces, owner = [], []
+    for i, r in enumerate(rows):
+        ids = tok(r["text"], add_special_tokens=False)["input_ids"]
+        n = len(ids)
+        if n <= max_len or n_windows <= 1:
+            starts = [0]
+        else:
+            k = min(n_windows, -(-n // max_len))
+            starts = [round(j * (n - max_len) / (k - 1)) for j in range(k)]
+        for st in starts:
+            pieces.append({"text": tok.decode(ids[st:st + max_len])})
+            owner.append(i)
+    P = score(model, tok, pieces, max_len, bs)
+    owner = np.array(owner)
+    return np.stack([P[owner == i].mean(0) for i in range(len(rows))])
+
+
 def subsample_groups(rows, n_groups, seed, offset=0):
     gids = sorted({r["group_id"] for r in rows})
     random.Random(seed).shuffle(gids)
@@ -129,6 +149,8 @@ def main():
     ap.add_argument("--predict", default="", help="test .json/.jsonl to predict (skips training)")
     ap.add_argument("--adapter", default="")
     ap.add_argument("--out-pred", default="")
+    ap.add_argument("--windows", type=int, default=1,
+                    help="predict: average over up to this many max_len windows per long text")
     args = ap.parse_args()
     torch.manual_seed(args.seed)
     random.seed(args.seed)
@@ -137,7 +159,7 @@ def main():
         tok, model = load_model(args.model, args.load_4bit, args.lora_r, adapter=args.adapter)
         rows = read_jsonl(args.predict) if args.predict.endswith(".jsonl") else load_json(args.predict)
         t0 = time.time()
-        P = score(model, tok, rows, args.max_len, args.batch_size * 2)
+        P = score_windows(model, tok, rows, args.max_len, args.batch_size * 2, args.windows)
         pred = P.argmax(1)
         out = Path(args.out_pred)
         out.parent.mkdir(parents=True, exist_ok=True)
