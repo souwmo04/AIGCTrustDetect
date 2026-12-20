@@ -97,10 +97,10 @@ def score(model, tok, rows, max_len, bs):
     return np.concatenate(out)
 
 
-def subsample_groups(rows, n_groups, seed):
+def subsample_groups(rows, n_groups, seed, offset=0):
     gids = sorted({r["group_id"] for r in rows})
     random.Random(seed).shuffle(gids)
-    keep = set(gids[:n_groups])
+    keep = set(gids[offset:offset + n_groups])
     return [r for r in rows if r["group_id"] in keep]
 
 
@@ -111,6 +111,9 @@ def main():
     ap.add_argument("--train", default="data/splits/train.jsonl")
     ap.add_argument("--dev", default="data/splits/dev.jsonl")
     ap.add_argument("--groups", type=int, default=0, help="train on this many groups (0 = all)")
+    ap.add_argument("--group-offset", type=int, default=0,
+                    help="skip this many shuffled groups (train a second model on unseen groups)")
+    ap.add_argument("--group-seed", type=int, default=42, help="seed for the group shuffle")
     ap.add_argument("--dev-limit", type=int, default=1200, help="dev rows for periodic eval")
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--batch-size", type=int, default=4)
@@ -148,7 +151,7 @@ def main():
 
     train = read_jsonl(args.train)
     if args.groups:
-        train = subsample_groups(train, args.groups, args.seed)
+        train = subsample_groups(train, args.groups, args.group_seed, args.group_offset)
     dev = read_jsonl(args.dev)
     dev_eval = [dev[i] for i in sorted(random.Random(0).sample(range(len(dev)), min(args.dev_limit, len(dev))))]
     print(f"train texts {len(train)}  dev texts {len(dev)} (periodic eval on {len(dev_eval)})")
