@@ -52,6 +52,19 @@ def load_model(name, load_4bit, lora_r, adapter=None, trainable=False):
             load_in_4bit=True, bnb_4bit_quant_type="nf4",
             bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
         kw["device_map"] = {"": 0}
+    if config.model_type == "gemma3":
+        # Text-only use of the multimodal Gemma 3: skip the image-token mask, which wants
+        # token_type_ids in training and torch>=2.6. Without images the plain causal mask is exact.
+        import transformers.models.gemma3.modeling_gemma3 as g3
+        import inspect
+        _orig = g3.create_causal_mask_mapping
+        _sig = inspect.signature(_orig)
+
+        def _text_only(*a, **k):
+            b = _sig.bind(*a, **k)
+            b.arguments["token_type_ids"], b.arguments["is_training"] = None, False
+            return _orig(*b.args, **b.kwargs)
+        g3.create_causal_mask_mapping = _text_only
     model = AutoModelForSequenceClassification.from_pretrained(name, **kw)
     model.config.pad_token_id = tok.pad_token_id
     if not load_4bit:
@@ -82,6 +95,7 @@ def batches(rows, tok, max_len, bs, shuffle, seed=0):
         enc = tok([rows[i]["text"] for i in ix], truncation=True, max_length=max_len,
                   padding=True, return_tensors="pt")
         enc["labels"] = torch.tensor([rows[i].get("label", 0) for i in ix])
+        enc.pop("token_type_ids", None)
         return enc
     return DataLoader([idx[i:i + bs] for i in range(0, len(idx), bs)], batch_size=None,
                       collate_fn=collate)
