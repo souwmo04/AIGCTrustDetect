@@ -20,3 +20,4 @@ feats/
 
 # trained submission models (from Kaggle output)
 final/
+preds/
