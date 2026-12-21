@@ -30,7 +30,7 @@ from metrics import macro_f1, report
 LABELS = ["HWT", "LGT", "HLT"]
 
 
-def load_model(name, load_4bit, lora_r, adapter=None):
+def load_model(name, load_4bit, lora_r, adapter=None, trainable=False):
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
 
@@ -56,7 +56,7 @@ def load_model(name, load_4bit, lora_r, adapter=None):
     model.config.pad_token_id = tok.pad_token_id
     if not load_4bit:
         model.cuda()
-    if adapter:
+    if adapter and not trainable:
         model = PeftModel.from_pretrained(model, adapter)
         return tok, model
     if load_4bit:
@@ -65,7 +65,10 @@ def load_model(name, load_4bit, lora_r, adapter=None):
         model.gradient_checkpointing_enable()
     cfg = LoraConfig(task_type="SEQ_CLS", r=lora_r, lora_alpha=2 * lora_r, lora_dropout=0.05,
                      target_modules="all-linear", modules_to_save=["score"])
-    model = get_peft_model(model, cfg)
+    if adapter:  # continue training an existing adapter
+        model = PeftModel.from_pretrained(model, adapter, is_trainable=True)
+    else:
+        model = get_peft_model(model, cfg)
     model.print_trainable_parameters()
     return tok, model
 
@@ -134,6 +137,10 @@ def main():
     ap.add_argument("--group-offset", type=int, default=0,
                     help="skip this many shuffled groups (train a second model on unseen groups)")
     ap.add_argument("--group-seed", type=int, default=42, help="seed for the group shuffle")
+    ap.add_argument("--init-adapter", default="", help="continue training this adapter")
+    ap.add_argument("--min-tokens", type=int, default=0,
+                    help="keep only training texts longer than this many tokens ...")
+    ap.add_argument("--keep-short", type=int, default=0, help="... plus this many random shorter ones")
     ap.add_argument("--dev-limit", type=int, default=1200, help="dev rows for periodic eval")
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--batch-size", type=int, default=4)
@@ -174,11 +181,20 @@ def main():
     train = read_jsonl(args.train)
     if args.groups:
         train = subsample_groups(train, args.groups, args.group_seed, args.group_offset)
+    if args.min_tokens:
+        from transformers import AutoTokenizer
+        tk = AutoTokenizer.from_pretrained(args.model)
+        n = [len(x) for x in tk([r["text"] for r in train], add_special_tokens=False)["input_ids"]]
+        long_ = [r for r, k in zip(train, n) if k > args.min_tokens]
+        short = [r for r, k in zip(train, n) if k <= args.min_tokens]
+        train = long_ + random.Random(args.seed).sample(short, min(args.keep_short, len(short)))
+        print(f"long-text training: {len(long_)} texts > {args.min_tokens} tokens + {len(train) - len(long_)} shorter")
     dev = read_jsonl(args.dev)
     dev_eval = [dev[i] for i in sorted(random.Random(0).sample(range(len(dev)), min(args.dev_limit, len(dev))))]
     print(f"train texts {len(train)}  dev texts {len(dev)} (periodic eval on {len(dev_eval)})")
 
-    tok, model = load_model(args.model, args.load_4bit, args.lora_r)
+    tok, model = load_model(args.model, args.load_4bit, args.lora_r,
+                            adapter=args.init_adapter or None, trainable=True)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.0)
     steps_per_epoch = math.ceil(len(train) / args.batch_size / args.grad_accum)
