@@ -21,3 +21,4 @@ feats/
 # trained submission models (from Kaggle output)
 final/
 preds/
+results/error_examples.jsonl

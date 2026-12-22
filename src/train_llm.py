@@ -151,6 +151,8 @@ def main():
     ap.add_argument("--group-offset", type=int, default=0,
                     help="skip this many shuffled groups (train a second model on unseen groups)")
     ap.add_argument("--group-seed", type=int, default=42, help="seed for the group shuffle")
+    ap.add_argument("--exclude-langs", default="",
+                    help="comma list: drop these languages from training and from checkpoint selection (LOLO)")
     ap.add_argument("--init-adapter", default="", help="continue training this adapter")
     ap.add_argument("--min-tokens", type=int, default=0,
                     help="keep only training texts longer than this many tokens ...")
@@ -194,6 +196,10 @@ def main():
         return
 
     train = read_jsonl(args.train)
+    held = set(filter(None, args.exclude_langs.split(",")))
+    if held:  # leave-one-language-out: filter before subsampling so run sizes match
+        train = [r for r in train if r["lang"] not in held]
+        print(f"excluding languages {sorted(held)} from training")
     if args.groups:
         train = subsample_groups(train, args.groups, args.group_seed, args.group_offset)
     if args.min_tokens:
@@ -205,7 +211,8 @@ def main():
         train = long_ + random.Random(args.seed).sample(short, min(args.keep_short, len(short)))
         print(f"long-text training: {len(long_)} texts > {args.min_tokens} tokens + {len(train) - len(long_)} shorter")
     dev = read_jsonl(args.dev)
-    dev_eval = [dev[i] for i in sorted(random.Random(0).sample(range(len(dev)), min(args.dev_limit, len(dev))))]
+    dev_sel = [r for r in dev if r["lang"] not in held]  # never pick the checkpoint on a held-out language
+    dev_eval = [dev_sel[i] for i in sorted(random.Random(0).sample(range(len(dev_sel)), min(args.dev_limit, len(dev_sel))))]
     print(f"train texts {len(train)}  dev texts {len(dev)} (periodic eval on {len(dev_eval)})")
 
     tok, model = load_model(args.model, args.load_4bit, args.lora_r,
