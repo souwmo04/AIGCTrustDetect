@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--epochs", type=float, default=1.0)
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--load-4bit", action="store_true")
+    ap.add_argument("--optim8bit", action="store_true", help="paged 8-bit AdamW")
     ap.add_argument("--eval-every", type=int, default=300, help="optimizer steps")
     ap.add_argument("--max-steps", type=int, default=0)
     ap.add_argument("--no-eval", action="store_true")
@@ -210,7 +211,11 @@ def main():
     tok, model = load_model(args.model, args.load_4bit, args.lora_r,
                             adapter=args.init_adapter or None, trainable=True)
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.0)
+    if args.optim8bit:  # 8-bit paged AdamW: ~4x less optimizer memory (for the 9B model on 8 GB)
+        import bitsandbytes as bnb
+        opt = bnb.optim.PagedAdamW8bit(params, lr=args.lr, weight_decay=0.0)
+    else:
+        opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.0)
     steps_per_epoch = math.ceil(len(train) / args.batch_size / args.grad_accum)
     total = args.max_steps or int(steps_per_epoch * args.epochs)
     warm = max(1, int(0.05 * total))
