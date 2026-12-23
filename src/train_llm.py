@@ -274,7 +274,8 @@ def main():
         return
     from peft import PeftModel
     print("scoring full dev with the best adapter")
-    del model
+    del model, opt, sched, params  # the optimizer keeps the weights alive; free them before reloading
+    import gc; gc.collect()
     torch.cuda.empty_cache()
     tok, model = load_model(args.model, args.load_4bit, args.lora_r, adapter=str(out / "best"))
     P = score(model, tok, dev, args.max_len, args.batch_size * 2)
