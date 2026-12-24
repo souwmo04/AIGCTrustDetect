@@ -1,0 +1,12 @@
+{
+  "note": "dev, 5754 texts; long = >1024 tokens (774). Specialist = model A continued on 3000 unseen groups, HWT+HLT only.",
+  "binary_hwt_vs_hlt_f1": {"base_A_w1": 0.9705, "base_A_plus_9B": 0.9734, "spec_pairs_w1": 0.9690, "spec_nopairs_w1": 0.9677, "spec_pairs_w3": 0.9677},
+  "cascade_on_A_plus_9B_w1": {
+    "alpha": [0, 0.25, 0.5, 0.75, 1.0],
+    "spec_pairs_all":  [0.9816, 0.9804, 0.9798, 0.9790, 0.9786],
+    "spec_pairs_long": [0.9706, 0.9683, 0.9671, 0.9658, 0.9646],
+    "spec_nopairs_all":  [0.9816, 0.9811, 0.9798, 0.9788, 0.9776],
+    "spec_nopairs_long": [0.9706, 0.9694, 0.9633, 0.9608, 0.9582]
+  },
+  "decision": "not used: no alpha improves long dev without lowering full dev (rule fixed before the run)"
+}
