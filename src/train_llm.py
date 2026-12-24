@@ -86,9 +86,18 @@ def load_model(name, load_4bit, lora_r, adapter=None, trainable=False):
     return tok, model
 
 
-def batches(rows, tok, max_len, bs, shuffle, seed=0):
+def batches(rows, tok, max_len, bs, shuffle, seed=0, pairs=False):
     idx = list(range(len(rows)))
-    if shuffle:
+    if shuffle and pairs:
+        # minimal-pair batches: a group's texts (e.g. a human text and its own LLM-refined
+        # version) sit side by side in one batch, so topic cannot separate them
+        by_g = {}
+        for i, r in enumerate(rows):
+            by_g.setdefault(r["group_id"], []).append(i)
+        gs = list(by_g)
+        random.Random(seed).shuffle(gs)
+        idx = [i for g in gs for i in by_g[g]]
+    elif shuffle:
         random.Random(seed).shuffle(idx)
 
     def collate(ix):
@@ -114,7 +123,7 @@ def score(model, tok, rows, max_len, bs):
     return np.concatenate(out)
 
 
-def score_windows(model, tok, rows, max_len, bs, n_windows):
+def score_windows(model, tok, rows, max_len, bs, n_windows, return_windows=False):
     """Score up to n_windows evenly spread max_len-token windows per text; average the probs.
     Texts that fit in one window are scored once, so short texts are unaffected."""
     pieces, owner = [], []
@@ -131,7 +140,8 @@ def score_windows(model, tok, rows, max_len, bs, n_windows):
             owner.append(i)
     P = score(model, tok, pieces, max_len, bs)
     owner = np.array(owner)
-    return np.stack([P[owner == i].mean(0) for i in range(len(rows))])
+    avg = np.stack([P[owner == i].mean(0) for i in range(len(rows))])
+    return (avg, P, owner) if return_windows else avg
 
 
 def subsample_groups(rows, n_groups, seed, offset=0):
@@ -153,6 +163,10 @@ def main():
     ap.add_argument("--group-seed", type=int, default=42, help="seed for the group shuffle")
     ap.add_argument("--exclude-langs", default="",
                     help="comma list: drop these languages from training and from checkpoint selection (LOLO)")
+    ap.add_argument("--only-labels", default="",
+                    help="comma list of label ids to train on, e.g. 0,2 for an HWT-vs-HLT specialist")
+    ap.add_argument("--pair-batches", action="store_true",
+                    help="put each group's texts in the same batch (minimal pairs)")
     ap.add_argument("--init-adapter", default="", help="continue training this adapter")
     ap.add_argument("--min-tokens", type=int, default=0,
                     help="keep only training texts longer than this many tokens ...")
@@ -183,11 +197,13 @@ def main():
         tok, model = load_model(args.model, args.load_4bit, args.lora_r, adapter=args.adapter)
         rows = read_jsonl(args.predict) if args.predict.endswith(".jsonl") else load_json(args.predict)
         t0 = time.time()
-        P = score_windows(model, tok, rows, args.max_len, args.batch_size * 2, args.windows)
+        P, Pw, owner = score_windows(model, tok, rows, args.max_len, args.batch_size * 2, args.windows,
+                                     return_windows=True)
         pred = P.argmax(1)
         out = Path(args.out_pred)
         out.parent.mkdir(parents=True, exist_ok=True)
         np.save(out.with_suffix(".probs.npy"), P)
+        np.savez(out.with_suffix(".windows.npz"), P=Pw, owner=owner)
         json.dump([{"id": r["id"], "label": int(p)} for r, p in zip(rows, pred)], open(out, "w"))
         print(f"wrote {len(rows)} predictions to {out} in {time.time() - t0:.0f}s; "
               f"counts {np.bincount(pred, minlength=3).tolist()}")
@@ -200,6 +216,7 @@ def main():
     if held:  # leave-one-language-out: filter before subsampling so run sizes match
         train = [r for r in train if r["lang"] not in held]
         print(f"excluding languages {sorted(held)} from training")
+    keep_labels = [int(x) for x in args.only_labels.split(",") if x]
     if args.groups:
         train = subsample_groups(train, args.groups, args.group_seed, args.group_offset)
     if args.min_tokens:
@@ -210,8 +227,11 @@ def main():
         short = [r for r, k in zip(train, n) if k <= args.min_tokens]
         train = long_ + random.Random(args.seed).sample(short, min(args.keep_short, len(short)))
         print(f"long-text training: {len(long_)} texts > {args.min_tokens} tokens + {len(train) - len(long_)} shorter")
+    if keep_labels:
+        train = [r for r in train if r["label"] in keep_labels]
+        print(f"training only on labels {keep_labels}")
     dev = read_jsonl(args.dev)
-    dev_sel = [r for r in dev if r["lang"] not in held]  # never pick the checkpoint on a held-out language
+    dev_sel = [r for r in dev if r["lang"] not in held and (not keep_labels or r["label"] in keep_labels)]  # never pick the checkpoint on a held-out language
     dev_eval = [dev_sel[i] for i in sorted(random.Random(0).sample(range(len(dev_sel)), min(args.dev_limit, len(dev_sel))))]
     print(f"train texts {len(train)}  dev texts {len(dev)} (periodic eval on {len(dev_eval)})")
 
@@ -236,7 +256,8 @@ def main():
     step, micro, best, t0, run_loss = 0, 0, -1.0, time.time(), 0.0
     epoch = 0
     while step < total:
-        for b in batches(train, tok, args.max_len, args.batch_size, shuffle=True, seed=args.seed + epoch):
+        for b in batches(train, tok, args.max_len, args.batch_size, shuffle=True, seed=args.seed + epoch,
+                         pairs=args.pair_batches):
             b = {k: v.cuda() for k, v in b.items()}
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 loss = model(**b).loss / args.grad_accum
@@ -258,7 +279,12 @@ def main():
                 run_loss = 0.0
             if not args.no_eval and (step % args.eval_every == 0 or step == total):
                 P = score(model, tok, dev_eval, args.max_len, args.batch_size * 2)
-                f1 = macro_f1([r["label"] for r in dev_eval], P.argmax(1))
+                if keep_labels:  # specialist: choose among its own labels, score on them only
+                    from sklearn.metrics import f1_score
+                    pr = np.array(keep_labels)[P[:, keep_labels].argmax(1)]
+                    f1 = f1_score([r["label"] for r in dev_eval], pr, labels=keep_labels, average="macro")
+                else:
+                    f1 = macro_f1([r["label"] for r in dev_eval], P.argmax(1))
                 print(f"  eval step {step}: dev-subset Macro-F1 {f1:.4f}", flush=True)
                 if f1 > best:
                     best = f1
