@@ -13,7 +13,7 @@ caption{font-size:9.3pt;padding-bottom:3pt;text-align:left}code{font:8.8pt Conso
 .eq{text-align:center;font-style:italic;margin:4pt 0 8pt}
 </style></head><body>
 <h1>FENRIX at AIGCTrustDetect Task 1: QLoRA LLM Classifiers for Multilingual Detection of Generated and Refined Text</h1>
-<p class="by">Team FENRIX (Codabench: fahim04) &middot; Phase 2 technical report &middot; https://github.com/souwmo04/AIGCTrustDetect</p>
+<p class="by">Fahim Foysal, North South University &middot; Team FENRIX (Codabench: fahim04) &middot; Phase 2 technical report &middot; https://github.com/souwmo04/AIGCTrustDetect</p>
 
 <h2>1. Summary</h2>
 <p>The task is to label a text as human-written (HWT), LLM-generated (LGT) or human-written and then LLM-refined (HLT) in eight languages; two of them, Spanish and Russian, do not appear in the training data. Our system averages three decoder LLMs fine-tuned as three-way classifiers with QLoRA on one 8 GB laptop GPU: two Qwen3.5-4B models trained on disjoint halves of the data and one Qwen3.5-9B-Base model. The same system scored 0.9734 Macro-F1 on the Phase 1 test set. No setting was changed for Phase 2.</p>
