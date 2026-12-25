@@ -1,7 +1,59 @@
-# AIGCTrustDetect @ COLING 2027 — Task 1 pipeline
+# FENRIX at AIGCTrustDetect @ COLING 2027, Task 1
 
-3-way detection of human-written (0, HWT), LLM-generated (1, LGT) and LLM-refined (2, HLT) text.
-Task page: https://nlp2ct.github.io/COLING-2027-Workshop-AIGCTrustDetect/shared-tasks/track1
+Three-way detection of human-written (0, HWT), LLM-generated (1, LGT) and human-written then LLM-refined
+(2, HLT) text in eight languages. Task page:
+https://nlp2ct.github.io/COLING-2027-Workshop-AIGCTrustDetect/shared-tasks/track1
+
+**Technical report:** [report/technical_report.pdf](report/technical_report.pdf)
+
+## Submitted system (Phase 2)
+An equal-weight average of three QLoRA sequence classifiers, trained only on the official training data:
+
+| Model | Base | Training groups | LoRA rank | Seed |
+|---|---|---|---|---|
+| A | [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | 8,000 | 16 | 42 |
+| B | Qwen/Qwen3.5-4B | the other 9,282 | 16 | 13 |
+| C | [Qwen/Qwen3.5-9B-Base](https://huggingface.co/Qwen/Qwen3.5-9B-Base) | the same 8,000 as A | 8 | 42 |
+
+Each model scores a text on its first 512 tokens (w1) and as the mean over up to three 512-token windows (w3).
+`P = 1/2 mean(A_w1, B_w1, A_w3, B_w3) + 1/2 mean(C_w1, C_w3)`, then argmax. Each text is scored on its own.
+
+| System | Dev Macro-F1 | Phase 1 test Macro-F1 |
+|---|---|---|
+| A, w1 | 0.9793 | 0.9611 |
+| A + B, w1 and w3 | 0.9817 | 0.9641 |
+| C, w1 and w3 | 0.9793 (w1 only) | 0.9697 |
+| **A + B + C (submitted)** | 0.9811 (C with w1 only) | **0.9734** |
+
+## Setup
+Python 3.12 and an NVIDIA GPU with 8 GB or more (we used an RTX 4060 laptop GPU).
+```
+pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
+```
+
+## Reproduce the submission
+```
+bash scripts/reproduce.sh
+```
+This downloads the [official data](https://github.com/NLP2CT/COLING-2027-Workshop-AIGCTrustDetect/releases)
+(not redistributed here), builds the group-level split, trains A, B and C, predicts the Phase 2 test set and writes
+`submissions/p2-9b4b.zip`. Finished steps are skipped on a rerun. To use local copies of the base models, set
+`M4=/path/to/Qwen3.5-4B M9=/path/to/Qwen3.5-9B-Base`. Training C alone took 13.5 hours on our GPU.
+GPU training is not bit-for-bit deterministic, so a retrained system may differ slightly.
+
+Main files:
+- `src/data.py`: official data to train/dev split (by group)
+- `src/train_llm.py`: QLoRA training and prediction
+- `src/build_submission.py`: averaging, ZIP building and format checks
+- `scripts/run_phase2.sh`: the exact prediction commands we ran
+- `src/analysis_errors.py`, `scripts/run_lolo_llm.sh`, `scripts/run_specialist.sh`, `src/cascade.py`: analyses in the report
+
+---
+
+# Earlier work: encoder system (Phase 1, first submission)
+The sections below document the XLM-R system and experiments that came before the LLM classifiers.
+They are not part of the Phase 2 submission.
 
 ## Key facts about the data
 - `data/train.json`: 19,200 groups × 3 texts = 57,600 texts, no `lang` field.

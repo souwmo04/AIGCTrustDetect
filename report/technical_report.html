@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>FENRIX at AIGCTrustDetect Task 1: Technical Report</title>
+<style>
+@page{size:A4;margin:16mm 18mm}
+body{font:10pt/1.34 "Times New Roman",serif;color:#000}
+h1{font-size:16pt;text-align:center;margin:0 0 4pt;line-height:1.25}
+.by{text-align:center;margin:0 0 12pt}
+h2{font-size:12pt;margin:10pt 0 3pt;break-after:avoid}
+p{margin:0 0 6pt}ul,ol{margin:0 0 6pt;padding-left:16pt}li{margin-bottom:2pt}
+table{border-collapse:collapse;margin:4pt auto 9pt;font-size:9.3pt;break-inside:avoid}
+th,td{padding:2pt 8pt;text-align:right}th:first-child,td:first-child{text-align:left}
+thead tr{border-top:1pt solid #000;border-bottom:.6pt solid #000}tbody tr:last-child{border-bottom:1pt solid #000}
+caption{font-size:9.3pt;padding-bottom:3pt;text-align:left}code{font:8.8pt Consolas,monospace}
+.eq{text-align:center;font-style:italic;margin:4pt 0 8pt}
+</style></head><body>
+<h1>FENRIX at AIGCTrustDetect Task 1: QLoRA LLM Classifiers for Multilingual Detection of Generated and Refined Text</h1>
+<p class="by">Team FENRIX (Codabench: fahim04) &middot; Phase 2 technical report &middot; https://github.com/souwmo04/AIGCTrustDetect</p>
+
+<h2>1. Summary</h2>
+<p>The task is to label a text as human-written (HWT), LLM-generated (LGT) or human-written and then LLM-refined (HLT) in eight languages; two of them, Spanish and Russian, do not appear in the training data. Our system averages three decoder LLMs fine-tuned as three-way classifiers with QLoRA on one 8 GB laptop GPU: two Qwen3.5-4B models trained on disjoint halves of the data and one Qwen3.5-9B-Base model. The same system scored 0.9734 Macro-F1 on the Phase 1 test set. No setting was changed for Phase 2.</p>
+
+<h2>2. Data</h2>
+<p>We use only the official training file (19,200 groups of three texts). We split by <code>group_id</code>, so the three texts of a group never cross the split: 17,282 groups for training and 1,918 groups (5,754 texts) for development. There is no external data and no augmentation, and no test text was used for training, pseudo-labelling or adaptation.</p>
+
+<h2>3. System</h2>
+<p><b>Classifier.</b> Each model reads one text, and a linear head on the last token predicts the three classes. The base model is loaded in 4-bit NF4 with double quantisation. We train LoRA adapters on all linear layers and the head, with cross-entropy loss, AdamW, cosine decay with 5% warm-up, an effective batch size of 16, a learning rate of 1e-4 and one epoch on the first 512 tokens of each text. The checkpoint with the best Macro-F1 on a fixed development subset is kept.</p>
+<table><caption>Table 1. Component models.</caption><thead><tr><th>Model</th><th>Base</th><th>Training groups</th><th>LoRA rank</th><th>Seed</th></tr></thead><tbody>
+<tr><td>A</td><td>Qwen3.5-4B</td><td>8,000</td><td>16</td><td>42</td></tr>
+<tr><td>B</td><td>Qwen3.5-4B</td><td>the other 9,282</td><td>16</td><td>13</td></tr>
+<tr><td>C</td><td>Qwen3.5-9B-Base</td><td>the same 8,000 as A</td><td>8</td><td>42</td></tr></tbody></table>
+<p>Model C uses a paged 8-bit AdamW optimiser so that it fits on the laptop GPU; its 1,500 steps took 13.5 hours.</p>
+<p><b>Windows.</b> Each model scores a text twice: once on its first 512 tokens (w1), and once as the mean over up to three evenly spaced 512-token windows (w3). A text that fits in one window is scored once in both cases.</p>
+<p><b>Ensemble.</b> Class probabilities are averaged with fixed equal weights, and the most probable class is the label:</p>
+<p class="eq">P = &frac12; &middot; mean(A<sub>w1</sub>, B<sub>w1</sub>, A<sub>w3</sub>, B<sub>w3</sub>) + &frac12; &middot; mean(C<sub>w1</sub>, C<sub>w3</sub>)</p>
+<p>Every text is scored independently. There is no thresholding, calibration on test data, hand-written rule, retrieval or LLM API call.</p>
+
+<h2>4. Results</h2>
+<table><caption>Table 2. Macro-F1 on our development split and on the Phase 1 test set (Codabench).</caption><thead><tr><th>System</th><th>Dev</th><th>Phase 1 test</th></tr></thead><tbody>
+<tr><td>XLM-R-base, two seeds, recalibrated (first submission)</td><td>0.946&dagger;</td><td>0.861</td></tr>
+<tr><td>A, w1</td><td>0.9793</td><td>0.9611</td></tr>
+<tr><td>A + B, w1 and w3</td><td>0.9817</td><td>0.9641</td></tr>
+<tr><td>C, w1 and w3</td><td>0.9793*</td><td>0.9697</td></tr>
+<tr><td><b>A + B + C (submitted)</b></td><td>0.9811*</td><td><b>0.9734</b></td></tr></tbody></table>
+<p>* For model C we scored the development split with w1 only. The development split also served for checkpoint selection, so these scores are optimistic. &dagger; Before recalibration, which was fitted on the development split.</p>
+<p><b>Development scores do not separate the systems; the test set does.</b> The 4B ensemble and the full ensemble tie on dev (0.982 and 0.981), but the full ensemble is 0.9 points better on the Phase 1 test. Each configuration was trained once, so small differences may be noise.</p>
+<p><b>Unseen languages.</b> To estimate zero-shot transfer we trained Qwen3.5-4B on 2,700 groups with one language left out, and compared it with a control of the same size that saw all six. Checkpoints were never chosen on the left-out language.</p>
+<table><caption>Table 3. Leave-one-language-out, development Macro-F1 on the left-out language.</caption><thead><tr><th></th><th>ar</th><th>de</th><th>en</th><th>fr</th><th>pt</th><th>zh</th><th>Mean</th></tr></thead><tbody>
+<tr><td>All six languages</td><td>0.956</td><td>0.965</td><td>0.979</td><td>0.976</td><td>0.971</td><td>0.967</td><td>0.969</td></tr>
+<tr><td>Language left out</td><td>0.936</td><td>0.949</td><td>0.966</td><td>0.972</td><td>0.972</td><td>0.928</td><td>0.954</td></tr></tbody></table>
+<p><b>Errors.</b> For A + B (w3) on dev, 111 of 116 errors confuse HWT and HLT, while LGT is nearly solved. Macro-F1 is about 0.98 for texts of 256 to 1,024 tokens and falls to 0.885 above 2,048 tokens.</p>
+
+<h2>5. What did not help</h2>
+<ul><li><b>A specialist for the HWT/HLT boundary</b>, trained on human texts paired with their own refined versions: 0.969 F1 on that two-way task, against 0.971 for model A. Mixing it into the ensemble lowered dev at every weight we tried.</li>
+<li><b>Continued training on long texts</b> with 1,024-token inputs: 0.9451 on the Phase 1 test.</li>
+<li><b>Adding Gemma 3 4B</b> to the Qwen ensemble: 0.9596 on the Phase 1 test.</li></ul>
+
+<h2>6. Use of Phase 1 feedback</h2>
+<p>We submitted several systems in Phase 1 and carried the best-scoring one into Phase 2. The ensemble weights are equal and were not tuned on test scores. We also compared aggregate properties of the Phase 1 test texts, mainly length, with our development split. Phase 1 texts are longer (median 796 against 642 tokens), and this prompted us to try reading more than the first 512 tokens. The w1 + w3 combination itself was chosen on the development split, where it scored best of the variants we tried, and it applies the same fixed rule to each text alone. No parameter, weight or prediction was fitted to test texts. For Phase 2 we checked only the file format, text lengths and label format; we did not read or label the texts.</p>
+
+<h2>7. Reproduction</h2>
+<p>The repository contains all source code, this report and a README. After <code>pip install -r requirements.txt</code>, the command <code>bash scripts/reproduce.sh</code> downloads the official data, trains the three models, predicts the Phase 2 test set and writes the submission archive. Versions used: Python 3.12, PyTorch 2.5.1 (CUDA 12.1), Transformers 5.5.1, PEFT 0.19.1, bitsandbytes 0.49.2, on an RTX 4060 with 8 GB. GPU training is not bit-for-bit deterministic, so a retrained system may differ slightly.</p>
+
+<h2>8. Limitations</h2>
+<p>The gain from the larger model rests on one training run per configuration. Performance on Spanish and Russian is inferred from other left-out languages, not measured. Long texts and lightly refined human texts remain the main source of errors, so the labels should not be used as sole evidence about how a person wrote a text.</p>
+</body></html>
